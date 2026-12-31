@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { theme, headingFont, inputStyle, primaryButtonStyle, secondaryButtonStyle, AVATAR_COLORS } from '../../theme';
+import AvatarCropper from './AvatarCropper';
 
 // Small reusable circle: a photo if the member has one, otherwise their
 // first initial on their chosen (or default) avatar color. Exported so
@@ -60,6 +61,7 @@ export default function ProfileSettings({
   const [editingIcon, setEditingIcon] = useState(false);
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [avatarError, setAvatarError] = useState('');
+  const [cropFile, setCropFile] = useState(null); // the picked, not-yet-uploaded File
 
   const [editingUsername, setEditingUsername] = useState(false);
   const [usernameDraft, setUsernameDraft] = useState('');
@@ -101,15 +103,22 @@ export default function ProfileSettings({
     await updateAvatarColor(color);
   }
 
-  async function handleFileChosen(e) {
+  function handleFileChosen(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     setPhotoSheetOpen(false);
     setAvatarError('');
-    const result = await uploadAvatar(file);
+    // Don't upload yet — let them move/scale it first, same as any normal
+    // profile-photo picker (see AvatarCropper).
+    setCropFile(file);
+  }
+
+  async function handleCropSave(croppedFile) {
+    const result = await uploadAvatar(croppedFile);
     if (result) setAvatarError(result);
     else setEditingIcon(false);
+    setCropFile(null);
   }
 
   async function handlePasswordSubmit(e) {
@@ -521,6 +530,10 @@ export default function ProfileSettings({
             <input ref={libraryInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFileChosen} />
           </div>
         </div>
+      )}
+
+      {cropFile && (
+        <AvatarCropper file={cropFile} busy={busy} onCancel={() => setCropFile(null)} onSave={handleCropSave} />
       )}
     </section>
   );
