@@ -249,7 +249,7 @@ export default function Home({ onNavigate }) {
         />
         <DashCard
           icon="💸"
-          title="Bills Due Soon"
+          title="Upcoming Payments"
           tapeColor="#8C4A63"
           onClick={() => onNavigate('bills')}
           text={billsPreview(bills.bills, today)}
@@ -275,4 +275,3 @@ export default function Home({ onNavigate }) {
     </div>
   );
 }
-
