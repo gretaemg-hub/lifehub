@@ -114,7 +114,7 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete }) {
         title="Remove"
         style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 14, padding: 4, flexShrink: 0 }}
       >
-        ✕
+        🗑️
       </button>
     </SwipeToComplete>
   );
@@ -323,7 +323,7 @@ export default function Tasks() {
                                 title="Remove"
                                 style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 14, padding: 4 }}
                               >
-                                ✕
+                                🗑️
                               </button>
                             </li>
                           ))
