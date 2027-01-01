@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import DatePicker from '../../components/DatePicker';
 import { useBirthdays } from './useBirthdays';
 import { useWishlist } from './useWishlist';
 import { useHouseholdMembers } from '../household/useHouseholdMembers';
@@ -99,12 +100,11 @@ export default function BirthdaysWishlists() {
               onChange={(e) => setNewBirthday((d) => ({ ...d, name: e.target.value }))}
               style={{ ...inputStyle, flex: '1 1 140px', padding: '9px 12px', fontSize: 13 }}
             />
-            <input
-              className="lh-wish-input"
-              type="date"
+            <DatePicker
               value={newBirthday.date}
-              onChange={(e) => setNewBirthday((d) => ({ ...d, date: e.target.value }))}
-              style={{ ...inputStyle, flex: '1 1 140px', padding: '9px 12px', fontSize: 13 }}
+              onChange={(date) => setNewBirthday((d) => ({ ...d, date }))}
+              placeholder="Date of birth"
+              style={{ flex: '1 1 140px', padding: '9px 12px', fontSize: 13 }}
             />
             <button type="submit" style={{ ...primaryButtonStyle, padding: '9px 16px', fontSize: 13 }}>
               🎂 Add birthday
