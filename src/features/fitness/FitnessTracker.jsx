@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DatePicker from '../../components/DatePicker';
 import { useFitnessLog } from './useFitnessLog';
 import { useWorkoutPlan } from './useWorkoutPlan';
 import AnnualChart from './AnnualChart';
@@ -131,13 +132,12 @@ export default function FitnessTracker() {
           onChange={(e) => setDurationInput(e.target.value)}
           style={{ ...inputStyle, flex: '1 1 90px', maxWidth: 110 }}
         />
-        <input
-          type="date"
+        <DatePicker
           value={date}
           min={minLogDate}
           max={maxLogDate}
-          onChange={(e) => setDate(e.target.value)}
-          style={{ ...inputStyle, flex: '1 1 140px' }}
+          onChange={setDate}
+          style={{ flex: '1 1 140px' }}
         />
         <button className="lh-fit-log-btn" onClick={handleLogWorkout} style={{ ...primaryButtonStyle, whiteSpace: 'nowrap' }}>
           Log Workout
