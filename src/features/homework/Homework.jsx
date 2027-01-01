@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import DatePicker from '../../components/DatePicker';
 import { useHomeworkItems } from './useHomeworkItems';
 import { useHomeworkProfiles } from './useHomeworkProfiles';
 import { useHousehold } from '../../context/HouseholdContext';
@@ -232,13 +233,7 @@ export default function Homework() {
               onChange={(e) => setDescription(e.target.value)}
               style={{ ...inputStyle, flex: '1 1 180px' }}
             />
-            <input
-              className="lh-hw-input"
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              style={{ ...inputStyle, flex: '1 1 150px' }}
-            />
+            <DatePicker value={dueDate} onChange={setDueDate} placeholder="Due date" style={{ flex: '1 1 150px' }} />
             <input
               className="lh-hw-input"
               type="time"
@@ -331,7 +326,7 @@ export default function Homework() {
                     </button>
                   </li>
                 ))
-              )}
+              }
             </ul>
           )}
         </>
