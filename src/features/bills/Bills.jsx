@@ -66,15 +66,15 @@ export default function Bills() {
     setFormError('');
   }
 
-  // useBills.addBill silently no-ops without a name or due date (same
-  // rule every other add*() in this app follows), which is fine for an
-  // inline form the page shape already gates — but inside a modal that
-  // silently closing on an incomplete submit looks exactly like the
-  // button did nothing. The due date in particular is easy to forget:
-  // DatePicker is a custom button/panel, not a native field, so there's
-  // no browser-native "please fill this in" nudge for it. Validate here
-  // instead, so an incomplete submit keeps the modal open with a
-  // visible reason rather than quietly vanishing.
+  // Two layers of "don't close the modal silently": this quick local
+  // check catches a missing name/date before even calling addBill
+  // (the due date especially is easy to forget — DatePicker is a
+  // custom button/panel, not a native field, so there's no
+  // browser-native "please fill this in" nudge for it). Then addBill
+  // itself returns an error string instead of swallowing it if the
+  // save to the database fails for any other reason (e.g. the
+  // database not yet matching what this form sends) — either way the
+  // modal stays open with a visible reason instead of just vanishing.
   async function handleAdd(e) {
     e.preventDefault();
     if (!name.trim() || !dueDate) {
@@ -82,7 +82,11 @@ export default function Bills() {
       return;
     }
     setFormError('');
-    await addBill({ name, amount, dueDate, recurrence });
+    const error = await addBill({ name, amount, dueDate, recurrence });
+    if (error) {
+      setFormError(error);
+      return;
+    }
     closeAddModal();
   }
 
@@ -287,4 +291,3 @@ export default function Bills() {
     </section>
   );
 }
-
