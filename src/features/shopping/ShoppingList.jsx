@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import SwipeToComplete from '../../components/SwipeToComplete';
 import { useShoppingItems } from './useShoppingItems';
 import { theme, headingFont, inputStyle, primaryButtonStyle, secondaryButtonStyle } from '../../theme';
 
@@ -70,37 +71,43 @@ export default function ShoppingList() {
       ) : items.length === 0 ? (
         <p style={{ color: theme.inkSoft }}>Your list is empty. Add something above 👆</p>
       ) : (
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {items.map((item) => (
-            <li
-              key={item.id}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 4px', borderBottom: `1px solid ${theme.line}` }}
-            >
-              <input
-                type="checkbox"
-                checked={item.checked}
-                onChange={() => toggleItem(item.id, item.checked)}
-                style={{ width: 18, height: 18, accentColor: theme.pine, flexShrink: 0 }}
-              />
-              <span style={{ flex: 1, textDecoration: item.checked ? 'line-through' : 'none', color: item.checked ? theme.inkFaint : theme.ink }}>
-                {item.text}
-              </span>
-              {item.repeating && (
-                <span style={{ fontSize: 11, color: theme.inkSoft, background: theme.surfaceMuted, borderRadius: 6, padding: '2px 6px' }}>
-                  ↻ weekly
-                </span>
-              )}
-              <button
-                className="lh-shop-remove"
-                onClick={() => deleteItem(item.id)}
-                title="Remove"
-                style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 15, padding: 4 }}
+        <>
+          <p style={{ color: theme.inkFaint, fontSize: 11.5, margin: '0 0 6px' }}>💡 Swipe an item left to tick it off.</p>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {items.map((item) => (
+              <SwipeToComplete
+                key={item.id}
+                disabled={item.checked}
+                onComplete={() => toggleItem(item.id, item.checked)}
+                completeLabel="✓ Got it"
+                rowStyle={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 4px', borderBottom: `1px solid ${theme.line}` }}
               >
-                ✕
-              </button>
-            </li>
-          ))}
-        </ul>
+                <input
+                  type="checkbox"
+                  checked={item.checked}
+                  onChange={() => toggleItem(item.id, item.checked)}
+                  style={{ width: 18, height: 18, accentColor: theme.pine, flexShrink: 0 }}
+                />
+                <span style={{ flex: 1, textDecoration: item.checked ? 'line-through' : 'none', color: item.checked ? theme.inkFaint : theme.ink }}>
+                  {item.text}
+                </span>
+                {item.repeating && (
+                  <span style={{ fontSize: 11, color: theme.inkSoft, background: theme.surfaceMuted, borderRadius: 6, padding: '2px 6px' }}>
+                    ↻ weekly
+                  </span>
+                )}
+                <button
+                  className="lh-shop-remove"
+                  onClick={() => deleteItem(item.id)}
+                  title="Remove"
+                  style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 15, padding: 4 }}
+                >
+                  ✕
+                </button>
+              </SwipeToComplete>
+            ))}
+          </ul>
+        </>
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, fontSize: 13, color: theme.inkSoft }}>
