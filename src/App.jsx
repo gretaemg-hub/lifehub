@@ -10,6 +10,7 @@ import { useHouseholdMembers } from './features/household/useHouseholdMembers';
 import BirthdaysWishlists from './features/birthdays/BirthdaysWishlists';
 import Homework from './features/homework/Homework';
 import Tasks from './features/tasks/Tasks';
+import Bills from './features/bills/Bills';
 import MealPlan from './features/mealplan/MealPlan';
 import Notes from './features/notes/Notes';
 import FitnessTracker from './features/fitness/FitnessTracker';
@@ -29,7 +30,7 @@ import { theme, headingFont, bodyFont, cardStyle } from './theme';
 // cards ARE the surface, like the friends-demo's #view-home) — every
 // other tab keeps the white cardStyle wrapper it already had.
 const CARD_TABS = new Set([
-  'shopping', 'family-calendar', 'my-calendar', 'birthdays', 'homework', 'tasks', 'meal-plan', 'notes', 'fitness', 'household',
+  'shopping', 'family-calendar', 'my-calendar', 'birthdays', 'homework', 'tasks', 'bills', 'meal-plan', 'notes', 'fitness', 'household',
 ]);
 
 // Full-page loading state, styled to match the rest of the app instead
@@ -349,6 +350,7 @@ function AppShell() {
             {tab === 'birthdays' && <BirthdaysWishlists />}
             {tab === 'homework' && <Homework />}
             {tab === 'tasks' && <Tasks />}
+            {tab === 'bills' && <Bills />}
             {tab === 'meal-plan' && <MealPlan />}
             {tab === 'notes' && <Notes />}
             {tab === 'fitness' && <FitnessTracker />}
@@ -369,3 +371,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+
