@@ -123,11 +123,30 @@ export function useTasks() {
     load();
   }
 
+  // Lets a task be edited after it's created — currently just priority
+  // and notes (description), the two fields Tasks.jsx exposes an edit
+  // form for. Pass only the fields that changed; anything omitted is
+  // left as-is.
+  async function updateTask(id, { priority, description } = {}) {
+    const patch = {};
+    if (priority !== undefined) patch.priority = ['low', 'normal', 'high'].includes(priority) ? priority : 'normal';
+    if (description !== undefined) patch.description = (description || '').trim();
+    if (Object.keys(patch).length === 0) return;
+    if (isDemo) {
+      demoTasksRef.current = demoTasksRef.current.map((t) => (t.id === id ? { ...t, ...patch } : t));
+      load();
+      return;
+    }
+    await supabase.from('tasks').update(patch).eq('id', id);
+    load();
+  }
+
   return {
     tasks,
     loading,
     addTask,
     setCompleted,
+    updateTask,
     deleteTask,
     currentUserId: isDemo ? 'demo-user' : user?.id,
   };
