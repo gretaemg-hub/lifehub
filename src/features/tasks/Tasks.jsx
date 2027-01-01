@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import DatePicker from '../../components/DatePicker';
 import SwipeToComplete from '../../components/SwipeToComplete';
 import { useTasks } from './useTasks';
@@ -22,15 +22,22 @@ import { theme, headingFont, inputStyle, primaryButtonStyle, secondaryButtonStyl
 // Completing a task is "swipe it away" (SwipeToComplete) exactly like
 // WhatsApp archiving a chat, tucking it behind a per-column
 // "Completed (N)" toggle — same reversible pattern Homework already
-// used, now shared via the same component.
+// used, now shared via the same component. Everyone can see everyone
+// else's *active* tasks (so the board still works as a shared
+// overview), but the completed list is private — only rendered for
+// your own column — since nobody needs a read-out of what everyone
+// else has finished.
+//
+// There's no single shared "add task" form any more: adding is done
+// right inside the column a task belongs to (AddTaskRow below), so
+// assignedTo is simply "whichever column this button lives in" rather
+// than something picked from a dropdown.
 const PRIORITY_ORDER = { high: 0, normal: 1, low: 2 };
 const PRIORITY_CONFIG = {
   high: { label: 'High', icon: '🚩', color: theme.danger, bg: theme.dangerBg },
   normal: { label: 'Normal', icon: '🟡', color: '#8A6A1E', bg: '#FFF6E0' },
   low: { label: 'Low', icon: '🟢', color: theme.pineDark, bg: theme.successBg },
 };
-
-const EMPTY_FORM = { title: '', description: '', assignedTo: '', priority: 'normal', dueDate: '' };
 
 function assignerLabel(task, membersByUserId) {
   if (!task.assigned_by || task.assigned_by === task.assigned_to) return null;
@@ -113,10 +120,94 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete }) {
   );
 }
 
+// Compact "+ Add task" control that lives inside a single column.
+// assignedTo is fixed to that column's member — there's no picker for
+// it — so opening this in Alex's column and submitting hands the task
+// straight to Alex (with assigned_by recorded as whoever's logged in,
+// same as before).
+function AddTaskRow({ assignedTo, onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ title: '', priority: 'normal', dueDate: '' });
+
+  function closeAndReset() {
+    setOpen(false);
+    setForm({ title: '', priority: 'normal', dueDate: '' });
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    await onAdd({ title: form.title, description: '', assignedTo, priority: form.priority, dueDate: form.dueDate });
+    // Keep the form open with priority carried over — handy for
+    // dropping several tasks into the same column in a row.
+    setForm({ title: '', priority: form.priority, dueDate: '' });
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="lh-task-toggle"
+        onClick={() => setOpen(true)}
+        style={{ ...secondaryButtonStyle, width: '100%', marginBottom: 12, padding: '7px 10px', fontSize: 12.5 }}
+      >
+        + Add task
+      </button>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12, padding: 10, background: theme.surfaceMuted, borderRadius: 10 }}
+    >
+      <input
+        className="lh-task-input"
+        type="text"
+        autoFocus
+        placeholder="Task…"
+        value={form.title}
+        onChange={(e) => setForm({ ...form, title: e.target.value })}
+        style={{ ...inputStyle, fontSize: 13, padding: '6px 9px' }}
+      />
+      <select
+        className="lh-task-select"
+        value={form.priority}
+        onChange={(e) => setForm({ ...form, priority: e.target.value })}
+        style={{ ...inputStyle, fontSize: 12, padding: '6px 9px', cursor: 'pointer' }}
+      >
+        <option value="low">🟢 Low priority</option>
+        <option value="normal">🟡 Normal priority</option>
+        <option value="high">🚩 High priority</option>
+      </select>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <DatePicker value={form.dueDate} onChange={(date) => setForm({ ...form, dueDate: date })} placeholder="Due date (optional)" style={{ flex: 1 }} />
+        {form.dueDate && (
+          <button
+            type="button"
+            className="lh-task-clear"
+            onClick={() => setForm({ ...form, dueDate: '' })}
+            style={{ background: 'none', border: 'none', color: theme.inkSoft, fontSize: 11, cursor: 'pointer', padding: 2, whiteSpace: 'nowrap' }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button className="lh-task-add" type="submit" style={{ ...primaryButtonStyle, flex: 1, padding: '6px 10px', fontSize: 12.5 }}>
+          Add
+        </button>
+        <button type="button" onClick={closeAndReset} style={{ ...secondaryButtonStyle, padding: '6px 10px', fontSize: 12.5 }}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function Tasks() {
   const { tasks, loading, addTask, setCompleted, deleteTask, currentUserId } = useTasks();
   const { members } = useHouseholdMembers();
-  const [form, setForm] = useState(EMPTY_FORM);
   const [showCompletedFor, setShowCompletedFor] = useState({});
   const today = todayKey();
 
@@ -127,23 +218,6 @@ export default function Tasks() {
     });
     return map;
   }, [members]);
-
-  // Default the assignee picker to "yourself" once members have
-  // loaded — one less click for the overwhelmingly common case of
-  // adding your own to-do, same idea as Homework's auto-pick-the-
-  // only-profile effect.
-  useEffect(() => {
-    if (!form.assignedTo && currentUserId) setForm((f) => (f.assignedTo ? f : { ...f, assignedTo: currentUserId }));
-  }, [currentUserId, form.assignedTo]);
-
-  async function handleAdd(e) {
-    e.preventDefault();
-    if (!form.title.trim() || !form.assignedTo) return;
-    await addTask(form);
-    // Keep the assignee/priority picked — handy for adding several
-    // tasks to the same person (or at the same priority) in a row.
-    setForm((f) => ({ ...EMPTY_FORM, assignedTo: f.assignedTo, priority: f.priority }));
-  }
 
   function toggleShowCompleted(memberUserId) {
     setShowCompletedFor((s) => ({ ...s, [memberUserId]: !s[memberUserId] }));
@@ -173,62 +247,9 @@ export default function Tasks() {
         🧹 Household Tasks
       </h2>
       <p style={{ color: theme.inkSoft, marginTop: 0, marginBottom: 18, fontSize: 14 }}>
-        Add a to-do for yourself, or assign one to someone else — everyone gets their own column.
+        Add a task straight into the column it belongs in. Everyone can see everyone's to-dos, but completed tasks are
+        private — you'll only see your own.
       </p>
-
-      <form onSubmit={handleAdd} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 22 }}>
-        <input
-          className="lh-task-input"
-          type="text"
-          placeholder="Task… (e.g. Take the bins out)"
-          value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          style={{ ...inputStyle, flex: '2 1 200px' }}
-        />
-        <select
-          className="lh-task-select"
-          value={form.assignedTo}
-          onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}
-          style={{ ...inputStyle, flex: '1 1 140px', cursor: 'pointer' }}
-        >
-          {members.map((m) => (
-            <option key={m.id} value={m.user_id}>
-              {m.user_id === currentUserId ? `${m.display_name} (you)` : m.display_name}
-            </option>
-          ))}
-        </select>
-        <select
-          className="lh-task-select"
-          value={form.priority}
-          onChange={(e) => setForm({ ...form, priority: e.target.value })}
-          style={{ ...inputStyle, flex: '1 1 130px', cursor: 'pointer' }}
-        >
-          <option value="low">🟢 Low priority</option>
-          <option value="normal">🟡 Normal priority</option>
-          <option value="high">🚩 High priority</option>
-        </select>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: '1 1 170px' }}>
-          <DatePicker
-            value={form.dueDate}
-            onChange={(date) => setForm({ ...form, dueDate: date })}
-            placeholder="Due date (optional)"
-            style={{ flex: 1 }}
-          />
-          {form.dueDate && (
-            <button
-              type="button"
-              className="lh-task-clear"
-              onClick={() => setForm({ ...form, dueDate: '' })}
-              style={{ background: 'none', border: 'none', color: theme.inkSoft, fontSize: 12, cursor: 'pointer', padding: 4, whiteSpace: 'nowrap' }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        <button className="lh-task-add" type="submit" style={primaryButtonStyle}>
-          + Add task
-        </button>
-      </form>
 
       {loading ? (
         <p style={{ color: theme.inkSoft }}>Loading…</p>
@@ -252,8 +273,10 @@ export default function Tasks() {
                   </strong>
                 </div>
 
+                <AddTaskRow assignedTo={member.user_id} onAdd={addTask} />
+
                 {active.length === 0 ? (
-                  <p style={{ color: theme.inkSoft, fontSize: 13 }}>Nothing here — add a task above.</p>
+                  <p style={{ color: theme.inkSoft, fontSize: 13 }}>Nothing here yet.</p>
                 ) : (
                   <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                     {active.map((t) => (
@@ -269,41 +292,45 @@ export default function Tasks() {
                   </ul>
                 )}
 
-                <button
-                  type="button"
-                  className="lh-task-toggle"
-                  onClick={() => toggleShowCompleted(member.user_id)}
-                  style={{ ...secondaryButtonStyle, marginTop: 12, padding: '6px 12px', fontSize: 11.5 }}
-                >
-                  {showCompleted ? '▾' : '▸'} Completed ({completed.length})
-                </button>
+                {isYou && (
+                  <>
+                    <button
+                      type="button"
+                      className="lh-task-toggle"
+                      onClick={() => toggleShowCompleted(member.user_id)}
+                      style={{ ...secondaryButtonStyle, marginTop: 12, padding: '6px 12px', fontSize: 11.5 }}
+                    >
+                      {showCompleted ? '▾' : '▸'} Completed ({completed.length})
+                    </button>
 
-                {showCompleted && (
-                  <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
-                    {completed.length === 0 ? (
-                      <li style={{ color: theme.inkSoft, fontSize: 12.5, padding: '4px 0' }}>Nothing completed yet.</li>
-                    ) : (
-                      completed.map((t) => (
-                        <li
-                          key={t.id}
-                          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', borderBottom: `1px solid ${theme.line}` }}
-                        >
-                          <span style={{ flex: 1, fontSize: 13, textDecoration: 'line-through', color: theme.inkFaint }}>{t.title}</span>
-                          <button onClick={() => setCompleted(t.id, false)} style={{ ...secondaryButtonStyle, padding: '4px 9px', fontSize: 10.5 }}>
-                            Un-complete
-                          </button>
-                          <button
-                            className="lh-task-remove"
-                            onClick={() => deleteTask(t.id)}
-                            title="Remove"
-                            style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 14, padding: 4 }}
-                          >
-                            ✕
-                          </button>
-                        </li>
-                      ))
+                    {showCompleted && (
+                      <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+                        {completed.length === 0 ? (
+                          <li style={{ color: theme.inkSoft, fontSize: 12.5, padding: '4px 0' }}>Nothing completed yet.</li>
+                        ) : (
+                          completed.map((t) => (
+                            <li
+                              key={t.id}
+                              style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', borderBottom: `1px solid ${theme.line}` }}
+                            >
+                              <span style={{ flex: 1, fontSize: 13, textDecoration: 'line-through', color: theme.inkFaint }}>{t.title}</span>
+                              <button onClick={() => setCompleted(t.id, false)} style={{ ...secondaryButtonStyle, padding: '4px 9px', fontSize: 10.5 }}>
+                                Un-complete
+                              </button>
+                              <button
+                                className="lh-task-remove"
+                                onClick={() => deleteTask(t.id)}
+                                title="Remove"
+                                style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 14, padding: 4 }}
+                              >
+                                ✕
+                              </button>
+                            </li>
+                          ))
+                        )}
+                      </ul>
                     )}
-                  </ul>
+                  </>
                 )}
               </div>
             );
