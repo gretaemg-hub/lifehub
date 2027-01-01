@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { HouseholdProvider, useHousehold } from './context/HouseholdContext';
 import Login from './pages/Login';
 import HouseholdOnboarding from './pages/HouseholdOnboarding';
+import ResetPasswordScreen from './pages/ResetPasswordScreen';
 import ShoppingList from './features/shopping/ShoppingList';
 import CalendarView from './features/calendar/CalendarView';
 import HouseholdSettings from './features/household/HouseholdSettings';
@@ -96,7 +97,7 @@ function FamilyStrip({ members, currentUserId }) {
 }
 
 function AppShell() {
-  const { user, loading: authLoading, demoMode, pendingInviteCode, clearPendingInvite } = useAuth();
+  const { user, loading: authLoading, demoMode, passwordRecovery, pendingInviteCode, clearPendingInvite } = useAuth();
   const { hasHousehold, loading: householdLoading, memberships, activeHouseholdId } = useHousehold();
   const [tab, setTab] = useState('home');
   const [view, setView] = useState('tabs'); // 'tabs' | 'profile'
@@ -120,6 +121,12 @@ function AppShell() {
   }, [hasHousehold, pendingInviteCode, clearPendingInvite]);
 
   if (authLoading) return <PageLoading label="Loading…" />;
+  // Ahead of the normal !user check: a reset-password email's link
+  // signs you in as a side effect of supabase-js processing it (that's
+  // how the magic-link flow works), so without this check here first,
+  // clicking it would just drop you straight into your existing
+  // account instead of letting you set a new password.
+  if (passwordRecovery) return <ResetPasswordScreen />;
   if (!user) return <Login />;
   if (householdLoading) return <PageLoading label="Loading your household…" />;
   if (!hasHousehold) return <HouseholdOnboarding />;
@@ -371,4 +378,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-
