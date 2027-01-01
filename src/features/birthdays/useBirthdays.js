@@ -4,27 +4,24 @@ import { useHousehold } from '../../context/HouseholdContext';
 import { useAuth } from '../../context/AuthContext';
 import { todayKey } from '../calendar/calendarUtils';
 
-// Birthdays are a thin, denormalized read-model of "family calendar
-// events with is_birthday=true" — mirrors the friends-demo's
-// birthdays array (name/date copied at save time, linked back to the
-// source event by id) rather than a live join, so the list is simple
-// to render and survives the event later being edited or deleted
-// (0001_init.sql: birthdays.linked_event_id references
-// calendar_events(id) on delete set null — the row itself isn't
-// dropped by the database; syncBirthdayForEvent/deleteForEvent below
-// are what actually keep it in lockstep with the calendar, same as
-// the demo's syncBirthdayForEvent()/deleteEvent()).
+// Birthdays are managed directly here — added and removed from the
+// Birthdays panel itself (BirthdaysWishlists.jsx), rather than synced
+// from a "this is a birthday" checkbox on a Family Calendar event (that
+// calendar/birthday link has been removed). `linked_event_id` stays in
+// the schema (0001_init.sql: birthdays.linked_event_id references
+// calendar_events(id) on delete set null) for rows created the old
+// way, but every birthday added now is always linked_event_id: null.
 function seedDemoBirthdays() {
   const today = new Date();
   const soon = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 9);
   const y = soon.getMonth() < today.getMonth() ? today.getFullYear() - 30 : today.getFullYear() - 8;
   const m = String(soon.getMonth() + 1).padStart(2, '0');
   const d = String(soon.getDate()).padStart(2, '0');
-  return [{ id: 'demo-birthday-1', linked_event_id: 'demo-birthday-event-1', name: 'Sam', date: `${y}-${m}-${d}` }];
+  return [{ id: 'demo-birthday-1', linked_event_id: null, name: 'Sam', date: `${y}-${m}-${d}` }];
 }
 
-// `enabled` lets My Calendar (scope="personal") skip birthdays
-// entirely — birthdays only ever exist on the family calendar.
+// `enabled` lets a caller skip birthdays entirely if it ever needs to
+// (birthdays only ever exist on the family household, not per-user).
 export function useBirthdays(enabled = true) {
   const { activeHouseholdId } = useHousehold();
   const { demoMode } = useAuth();
@@ -58,55 +55,37 @@ export function useBirthdays(enabled = true) {
     load();
   }, [load]);
 
-  // Called from CalendarView after an add/edit save on the family
-  // calendar — upserts (by linked_event_id) when the checkbox is
-  // ticked, deletes the linked row when it's unticked. Matches the
-  // demo's syncBirthdayForEvent() exactly.
-  async function syncBirthdayForEvent(event, isBirthday) {
-    if (!enabled || !event) return;
+  // Adds a birthday directly — name + date, no linked calendar event.
+  async function addBirthday(name, date) {
+    if (!enabled) return;
+    const trimmed = (name || '').trim();
+    if (!trimmed || !date) return;
+
     if (isDemo) {
       const current = demoBirthdaysRef.current;
-      const idx = current.findIndex((b) => b.linked_event_id === event.id);
-      if (isBirthday) {
-        if (idx >= 0) {
-          demoBirthdaysRef.current = current.map((b, i) => (i === idx ? { ...b, name: event.title, date: event.start_date } : b));
-        } else {
-          demoBirthdaysRef.current = [...current, { id: `demo-birthday-${current.length}`, linked_event_id: event.id, name: event.title, date: event.start_date }];
-        }
-      } else if (idx >= 0) {
-        demoBirthdaysRef.current = current.filter((b) => b.linked_event_id !== event.id);
-      }
+      demoBirthdaysRef.current = [
+        ...current,
+        { id: `demo-birthday-${Date.now()}-${current.length}`, linked_event_id: null, name: trimmed, date },
+      ];
       load();
       return;
     }
     if (!activeHouseholdId) return;
-    if (isBirthday) {
-      const { data: existing } = await supabase.from('birthdays').select('id').eq('linked_event_id', event.id).maybeSingle();
-      if (existing) {
-        await supabase.from('birthdays').update({ name: event.title, date: event.start_date }).eq('id', existing.id);
-      } else {
-        await supabase
-          .from('birthdays')
-          .insert({ household_id: activeHouseholdId, name: event.title, date: event.start_date, linked_event_id: event.id });
-      }
-    } else {
-      await supabase.from('birthdays').delete().eq('linked_event_id', event.id);
-    }
+    await supabase.from('birthdays').insert({ household_id: activeHouseholdId, name: trimmed, date, linked_event_id: null });
     load();
   }
 
-  // Called from CalendarView after deleting a family event — removes
-  // any birthday that was linked to it, same as the demo's deleteEvent().
-  async function deleteForEvent(eventId) {
+  // Removes a birthday directly by its own id.
+  async function removeBirthday(id) {
     if (!enabled) return;
     if (isDemo) {
-      demoBirthdaysRef.current = demoBirthdaysRef.current.filter((b) => b.linked_event_id !== eventId);
+      demoBirthdaysRef.current = demoBirthdaysRef.current.filter((b) => b.id !== id);
       load();
       return;
     }
-    await supabase.from('birthdays').delete().eq('linked_event_id', eventId);
+    await supabase.from('birthdays').delete().eq('id', id);
     load();
   }
 
-  return { birthdays, loading, syncBirthdayForEvent, deleteForEvent, refresh: load, today: todayKey() };
+  return { birthdays, loading, addBirthday, removeBirthday, refresh: load, today: todayKey() };
 }
