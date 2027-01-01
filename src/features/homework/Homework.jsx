@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import DatePicker from '../../components/DatePicker';
+import SwipeToComplete from '../../components/SwipeToComplete';
 import { useHomeworkItems } from './useHomeworkItems';
 import { useHomeworkProfiles } from './useHomeworkProfiles';
 import { useHousehold } from '../../context/HouseholdContext';
@@ -251,49 +252,56 @@ export default function Homework() {
           ) : active.length === 0 ? (
             <p style={{ color: theme.inkSoft, fontSize: 13 }}>Nothing due — add an assignment above.</p>
           ) : (
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            <>
+              <p style={{ color: theme.inkFaint, fontSize: 11.5, margin: '0 0 6px' }}>💡 Swipe an assignment left to mark it done.</p>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {active.map((h) => {
-            const status = dueStatus(h, today);
-            const colors = badgeColors[status];
-            return (
-              <li key={h.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 4px', borderBottom: `1px solid ${theme.line}` }}>
-                <input
-                  type="checkbox"
-                  checked={false}
-                  onChange={() => setCompleted(h.id, true)}
-                  style={{ marginTop: 3, width: 18, height: 18, accentColor: theme.pine, flexShrink: 0 }}
-                />
-                <span style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, color: theme.ink }}>{h.subject}</div>
-                  {h.description && <div style={{ fontSize: 13, color: theme.inkSoft }}>{h.description}</div>}
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: colors.fg,
-                    background: colors.bg,
-                    borderRadius: 6,
-                    padding: '3px 9px',
-                    whiteSpace: 'nowrap',
-                    marginTop: 1,
-                  }}
-                >
-                  {status === 'overdue' ? '! ' : ''}
-                  {dueLabel(h, today)}
-                </span>
-                <button
-                  className="lh-hw-remove"
-                  onClick={() => deleteItem(h.id)}
-                  title="Remove"
-                  style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 15, padding: 4 }}
-                >
-                  ✕
-                </button>
-              </li>
-            );
+                const status = dueStatus(h, today);
+                const colors = badgeColors[status];
+                return (
+                  <SwipeToComplete
+                    key={h.id}
+                    onComplete={() => setCompleted(h.id, true)}
+                    rowStyle={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 4px', borderBottom: `1px solid ${theme.line}` }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      onChange={() => setCompleted(h.id, true)}
+                      style={{ marginTop: 3, width: 18, height: 18, accentColor: theme.pine, flexShrink: 0 }}
+                    />
+                    <span style={{ flex: 1 }}>
+                      <div style={{ fontWeight: 600, color: theme.ink }}>{h.subject}</div>
+                      {h.description && <div style={{ fontSize: 13, color: theme.inkSoft }}>{h.description}</div>}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: colors.fg,
+                        background: colors.bg,
+                        borderRadius: 6,
+                        padding: '3px 9px',
+                        whiteSpace: 'nowrap',
+                        marginTop: 1,
+                      }}
+                    >
+                      {status === 'overdue' ? '! ' : ''}
+                      {dueLabel(h, today)}
+                    </span>
+                    <button
+                      className="lh-hw-remove"
+                      onClick={() => deleteItem(h.id)}
+                      title="Remove"
+                      style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 15, padding: 4 }}
+                    >
+                      ✕
+                    </button>
+                  </SwipeToComplete>
+                );
               })}
-            </ul>
+              </ul>
+            </>
           )}
 
           <button
