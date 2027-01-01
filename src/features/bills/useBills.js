@@ -102,12 +102,16 @@ export function useBills() {
     return () => supabase.removeChannel(channel);
   }, [isDemo, activeHouseholdId, load]);
 
-  // Silently no-ops without a name or due date, same rule every other
-  // add*() in this app follows (the form already prevents submitting
-  // without them, so there's no inline-validation UI to add here).
+  // Returns null on success, or a human-readable error string on
+  // failure — Bills.jsx surfaces that inside the add-payment modal
+  // instead of letting it close silently. A failed insert used to be
+  // swallowed here (the Supabase call's `error` was never even read),
+  // which is exactly what made a real problem — like the live
+  // database still being on the old schema because a migration never
+  // got run — look identical to "the button does nothing".
   async function addBill({ name, amount, dueDate, recurrence }) {
     const trimmed = (name || '').trim();
-    if (!trimmed || !dueDate) return;
+    if (!trimmed || !dueDate) return 'Please enter a bill name and pick a due date.';
     const parsedAmount = amount === '' || amount === null || amount === undefined ? null : Number(amount);
     const normalizedAmount = Number.isFinite(parsedAmount) ? parsedAmount : null;
     const normalizedRecurrence = RECURRENCE_VALUES.includes(recurrence) ? recurrence : 'none';
@@ -117,11 +121,11 @@ export function useBills() {
         { id: `demo-bill-${demoIdCounter++}`, name: trimmed, amount: normalizedAmount, due_date: dueDate, recurrence: normalizedRecurrence, paid: false },
       ];
       load();
-      return;
+      return null;
     }
-    if (!activeHouseholdId) return;
+    if (!activeHouseholdId) return 'No household found yet — try refreshing the page.';
     const { data: userData } = await supabase.auth.getUser();
-    await supabase.from('bills').insert({
+    const { error } = await supabase.from('bills').insert({
       household_id: activeHouseholdId,
       name: trimmed,
       amount: normalizedAmount,
@@ -129,7 +133,12 @@ export function useBills() {
       recurrence: normalizedRecurrence,
       created_by: userData.user?.id,
     });
+    if (error) {
+      console.error('Could not add bill:', error);
+      return error.message || 'Something went wrong saving this bill — please try again.';
+    }
     load();
+    return null;
   }
 
   // Marking a recurring bill paid never leaves it sitting in "Paid" —
