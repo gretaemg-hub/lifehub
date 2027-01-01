@@ -7,11 +7,12 @@ const MIN_ZOOM = 1; // 1 = image's shorter side exactly fills the frame
 const MAX_ZOOM = 4;
 
 // A small, self-contained "move and scale" step between picking a photo
-// and actually uploading it — drag to reposition, slider (or scroll) to
-// zoom, same pattern as any normal profile-photo picker (Twitter,
-// WhatsApp, etc.) so a photo that's the wrong shape or off-center isn't a
-// dead end. Renders as a centered popup/modal, same overlay pattern as
-// the calendar's add/edit-event popup. Exports a square JPEG blob — the
+// and actually uploading it — drag with one finger to reposition, pinch
+// with two to zoom (mouse users get a scroll/trackpad-pinch equivalent),
+// same gesture set as any normal profile-photo picker (Twitter, WhatsApp,
+// etc.) so a photo that's the wrong shape or off-center isn't a dead end.
+// Renders as a centered popup/modal, same overlay pattern as the
+// calendar's add/edit-event popup. Exports a square JPEG blob — the
 // app's <Avatar> already clips whatever URL it's given to a circle, so a
 // square crop of exactly what's inside the on-screen circular guide is
 // all that's needed here.
@@ -24,7 +25,16 @@ export default function AvatarCropper({ file, busy, onCancel, onSave }) {
   const [error, setError] = useState('');
 
   const imgRef = useRef(null);
-  const dragRef = useRef(null);
+  const frameRef = useRef(null);
+  // Every pointer currently down on the frame, keyed by pointerId, in
+  // client (viewport) coordinates — lets us tell a one-finger drag from a
+  // two-finger pinch and follow either as fingers are added/lifted.
+  const pointersRef = useRef(new Map());
+  // The gesture in progress, derived from how many pointers are down:
+  // { type: 'pan', startX, startY, startPosX, startPosY } for one finger,
+  // { type: 'pinch', lastDist } for two (lastDist updates every move so
+  // each tick only has to reason about the *change* in finger spacing).
+  const gestureRef = useRef(null);
 
   useEffect(() => {
     const url = URL.createObjectURL(file);
@@ -53,43 +63,99 @@ export default function AvatarCropper({ file, busy, onCancel, onSave }) {
     setLoaded(true);
   }
 
-  function handlePointerDown(e) {
-    if (!loaded) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { startX: e.clientX, startY: e.clientY, startPosX: pos.x, startPosY: pos.y };
-  }
-  function handlePointerMove(e) {
-    if (!dragRef.current) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    setPos(clamp(dragRef.current.startPosX + dx, dragRef.current.startPosY + dy, renderedW, renderedH));
-  }
-  function handlePointerUp(e) {
-    dragRef.current = null;
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+  // Re-derive the active gesture from however many pointers are down right
+  // now — called after every pointer add/remove so lifting one finger
+  // during a pinch smoothly drops back to a one-finger drag instead of
+  // just stopping.
+  function recomputeGesture() {
+    const pts = Array.from(pointersRef.current.values());
+    if (pts.length === 1) {
+      gestureRef.current = { type: 'pan', startX: pts[0].x, startY: pts[0].y, startPosX: pos.x, startPosY: pos.y };
+    } else if (pts.length === 2) {
+      gestureRef.current = { type: 'pinch', lastDist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) };
+    } else {
+      gestureRef.current = null;
     }
   }
 
-  // Zooming re-centers on whatever point is currently under the frame's
-  // middle, rather than the image's top-left corner, so a zoom tick feels
-  // like it's zooming into what you're looking at instead of jumping.
-  function setZoomAnchored(nextZoomRaw) {
+  // Zooms while keeping whatever point is under (anchorX, anchorY) —
+  // frame-relative px — fixed in place, so zooming in on an eye (via
+  // pinch midpoint, scroll position, or anything else) zooms into that
+  // eye instead of recentering on the image.
+  function zoomAroundPoint(nextZoomRaw, anchorX, anchorY) {
     if (!loaded) return;
     const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoomRaw));
     const nextW = natural.w * baseScale * nextZoom;
     const nextH = natural.h * baseScale * nextZoom;
-    const fx = (FRAME_SIZE / 2 - pos.x) / renderedW;
-    const fy = (FRAME_SIZE / 2 - pos.y) / renderedH;
+    const fx = (anchorX - pos.x) / renderedW;
+    const fy = (anchorY - pos.y) / renderedH;
     setZoom(nextZoom);
-    setPos(clamp(FRAME_SIZE / 2 - fx * nextW, FRAME_SIZE / 2 - fy * nextH, nextW, nextH));
+    setPos(clamp(anchorX - fx * nextW, anchorY - fy * nextH, nextW, nextH));
   }
 
-  function handleWheel(e) {
+  function handlePointerDown(e) {
     if (!loaded) return;
-    e.preventDefault();
-    setZoomAnchored(zoom - e.deltaY * 0.0015);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Some environments (and synthetic/automated pointer events) don't
+      // back a pointerId with a real capturable pointer — harmless to
+      // skip capture there, we still track it via pointersRef below.
+    }
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    recomputeGesture();
   }
+
+  function handlePointerMove(e) {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const gesture = gestureRef.current;
+    if (!gesture) return;
+
+    if (gesture.type === 'pan' && pointersRef.current.size === 1) {
+      const dx = e.clientX - gesture.startX;
+      const dy = e.clientY - gesture.startY;
+      setPos(clamp(gesture.startPosX + dx, gesture.startPosY + dy, renderedW, renderedH));
+    } else if (gesture.type === 'pinch' && pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (gesture.lastDist > 0) {
+        const rect = frameRef.current.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+        const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+        zoomAroundPoint(zoom * (dist / gesture.lastDist), midX, midY);
+      }
+      gesture.lastDist = dist;
+    }
+  }
+
+  function handlePointerUp(e) {
+    pointersRef.current.delete(e.pointerId);
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    recomputeGesture();
+  }
+
+  // Desktop equivalent of pinch: a mouse wheel, or a trackpad pinch
+  // (Chrome/Safari send those as wheel events too), zooms anchored at the
+  // cursor instead of the frame's middle. Bound as a native listener
+  // (rather than React's onWheel) because React attaches wheel handlers
+  // passively by default — e.preventDefault() there would silently fail
+  // to stop the page scrolling behind the modal while zooming.
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    function onWheel(e) {
+      if (!loaded) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      zoomAroundPoint(zoom - e.deltaY * 0.0015, e.clientX - rect.left, e.clientY - rect.top);
+    }
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- zoomAroundPoint is a fresh closure every render over these same values; listing it too would be redundant.
+  }, [loaded, zoom, pos, natural, baseScale]);
 
   function handleSave() {
     if (!loaded) return;
@@ -129,16 +195,16 @@ export default function AvatarCropper({ file, busy, onCancel, onSave }) {
           Move and scale your photo
         </h3>
         <p style={{ margin: '0 0 14px', fontSize: 13, color: theme.inkSoft }}>
-          Drag to reposition, use the slider (or scroll) to zoom.
+          Drag to reposition, pinch (or scroll) to zoom.
         </p>
 
         <div
+          ref={frameRef}
           className="lh-avatar-crop-frame"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          onWheel={handleWheel}
         >
           {objectUrl && (
             <img
@@ -178,24 +244,9 @@ export default function AvatarCropper({ file, busy, onCancel, onSave }) {
           <div className="lh-avatar-crop-ring" />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0 4px' }}>
-          <span style={{ fontSize: 15, color: theme.inkSoft }}>−</span>
-          <input
-            type="range"
-            min={MIN_ZOOM}
-            max={MAX_ZOOM}
-            step={0.01}
-            value={zoom}
-            disabled={!loaded}
-            onChange={(e) => setZoomAnchored(parseFloat(e.target.value))}
-            style={{ flex: 1 }}
-          />
-          <span style={{ fontSize: 15, color: theme.inkSoft }}>+</span>
-        </div>
+        {error && <p style={{ color: theme.danger, fontSize: 12, margin: '10px 0 0' }}>{error}</p>}
 
-        {error && <p style={{ color: theme.danger, fontSize: 12, margin: '4px 0 0' }}>{error}</p>}
-
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
           <button type="button" onClick={onCancel} style={{ ...secondaryButtonStyle, padding: '9px 16px', fontSize: 13 }}>
             Cancel
           </button>
