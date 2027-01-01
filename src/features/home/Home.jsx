@@ -5,6 +5,7 @@ import { useHomeworkItems } from '../homework/useHomeworkItems';
 import { useMealPlan } from '../mealplan/useMealPlan';
 import { useNotes } from '../notes/useNotes';
 import { useFitnessLog } from '../fitness/useFitnessLog';
+import { useTasks } from '../tasks/useTasks';
 import { useCalendarEvents } from '../calendar/useCalendarEvents';
 import { todayKey, formatDateChip, toDateKey, nextBirthdayOccurrence } from '../calendar/calendarUtils';
 
@@ -81,6 +82,13 @@ function homeworkPreview(items, today) {
   return parts.join(' · ');
 }
 
+function tasksPreview(tasks, currentUserId) {
+  const active = tasks.filter((t) => !t.completed);
+  if (active.length === 0) return null;
+  const mine = active.filter((t) => t.assigned_to === currentUserId).length;
+  return `${active.length} open task${active.length === 1 ? '' : 's'}${mine ? ` · ${mine} assigned to you` : ''}`;
+}
+
 function mealPlanPreview(plan) {
   const dayKey = DAY_KEY_BY_JS_DAY[new Date().getDay()];
   const todayMeals = plan?.[dayKey] || {};
@@ -125,6 +133,7 @@ export default function Home({ onNavigate }) {
   const fitness = useFitnessLog();
   const myCalendar = useCalendarEvents('personal');
   const familyCalendar = useCalendarEvents('family');
+  const tasks = useTasks();
 
   return (
     <div>
@@ -213,7 +222,14 @@ export default function Home({ onNavigate }) {
           placeholder="Nothing due"
         />
         <DashCard icon="💸" title="Bills Due Soon" tapeColor="#8C4A63" text={null} placeholder="Not built yet — coming soon." />
-        <DashCard icon="🧹" title="Household Tasks" tapeColor={theme.mustard} text={null} placeholder="Not built yet — coming soon." />
+        <DashCard
+          icon="🧹"
+          title="Household Tasks"
+          tapeColor={theme.mustard}
+          onClick={() => onNavigate('tasks')}
+          text={tasksPreview(tasks.tasks, tasks.currentUserId)}
+          placeholder="Nothing assigned"
+        />
         <DashCard
           icon="🍽️"
           title="Meal Plan"
