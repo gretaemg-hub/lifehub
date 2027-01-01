@@ -178,7 +178,7 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete, onUpdate }) 
         className="lh-task-edit"
         onClick={() => setEditing(true)}
         title="Edit priority or notes"
-        style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 13, padding: 4, flexShrink: 0 }}
+        style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 19, lineHeight: 1, padding: 4, flexShrink: 0 }}
       >
         ✎
       </button>
@@ -194,14 +194,18 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete, onUpdate }) 
   );
 }
 
-// Compact "+ Add task" control that lives inside a single column.
-// assignedTo is fixed to that column's member — there's no picker for
-// it — so opening this in Alex's column and submitting hands the task
-// straight to Alex (with assigned_by recorded as whoever's logged in,
-// same as before).
-function AddTaskRow({ assignedTo, onAdd }) {
+// Compact "+ Add task" / "+ Assign task" control that lives inside a
+// single column. assignedTo is fixed to that column's member — there's
+// no picker for it — so opening this in Alex's column and submitting
+// hands the task straight to Alex (with assigned_by recorded as
+// whoever's logged in, same as before). The wording is the only thing
+// that changes based on whose column it is: your own column still
+// reads as adding a to-do for yourself, but everyone else's column
+// reads as assigning them a task, since that's what it actually is.
+function AddTaskRow({ assignedTo, isYou, onAdd }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', notes: '', priority: 'normal', dueDate: '' });
+  const actionLabel = isYou ? 'Add' : 'Assign';
 
   function closeAndReset() {
     setOpen(false);
@@ -225,7 +229,7 @@ function AddTaskRow({ assignedTo, onAdd }) {
         onClick={() => setOpen(true)}
         style={{ ...secondaryButtonStyle, width: '100%', marginBottom: 12, padding: '7px 10px', fontSize: 12.5 }}
       >
-        + Add task
+        + {actionLabel} task
       </button>
     );
   }
@@ -277,7 +281,7 @@ function AddTaskRow({ assignedTo, onAdd }) {
       </div>
       <div style={{ display: 'flex', gap: 6 }}>
         <button className="lh-task-add" type="submit" style={{ ...primaryButtonStyle, flex: 1, padding: '6px 10px', fontSize: 12.5 }}>
-          Add
+          {actionLabel}
         </button>
         <button type="button" onClick={closeAndReset} style={{ ...secondaryButtonStyle, padding: '6px 10px', fontSize: 12.5 }}>
           Cancel
@@ -356,7 +360,7 @@ export default function Tasks() {
                   </strong>
                 </div>
 
-                <AddTaskRow assignedTo={member.user_id} onAdd={addTask} />
+                <AddTaskRow assignedTo={member.user_id} isYou={isYou} onAdd={addTask} />
 
                 {active.length === 0 ? (
                   <p style={{ color: theme.inkSoft, fontSize: 13 }}>Nothing here yet.</p>
