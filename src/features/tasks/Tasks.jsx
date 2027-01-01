@@ -302,7 +302,7 @@ export default function Tasks() {
                           </button>
                         </li>
                       ))
-                    }
+                    )}
                   </ul>
                 )}
               </div>
