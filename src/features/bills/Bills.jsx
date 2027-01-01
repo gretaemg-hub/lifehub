@@ -137,8 +137,24 @@ export default function Bills() {
               const colors = badgeColors[status];
               const amountLabel = formatAmount(b.amount);
               return (
+                // Keying on id alone would have React reuse the exact
+                // same SwipeToComplete instance for a recurring bill
+                // after it's marked paid — unlike every other
+                // swipe-to-complete list in this app, a recurring
+                // bill stays in THIS SAME active list afterward (see
+                // useBills.setPaid) instead of moving to a different
+                // list with a fresh key. SwipeToComplete itself never
+                // resets its drag position once a swipe completes —
+                // fine when the row is about to unmount anyway, but
+                // here it left the row visually slid off to the side
+                // forever, looking exactly like "swiped it and
+                // nothing happened" even though the due date
+                // underneath really had rolled forward. Folding
+                // due_date into the key forces a fresh instance (drag
+                // reset included) the moment that date actually
+                // changes.
                 <SwipeToComplete
-                  key={b.id}
+                  key={`${b.id}:${b.due_date}`}
                   onComplete={() => setPaid(b.id, true)}
                   rowStyle={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 4px', borderBottom: `1px solid ${theme.line}` }}
                 >
