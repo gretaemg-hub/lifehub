@@ -1,0 +1,225 @@
+import { useMemo, useState } from 'react';
+import DatePicker from '../../components/DatePicker';
+import SwipeToComplete from '../../components/SwipeToComplete';
+import { useBills } from './useBills';
+import { formatDateChip, todayKey } from '../calendar/calendarUtils';
+import { theme, headingFont, inputStyle, primaryButtonStyle, secondaryButtonStyle } from '../../theme';
+
+// Not in the friends-demo (its Home tile was always a "Not built yet —
+// coming soon." placeholder) — built fresh, shaped like Homework.jsx
+// (add-row, active list soonest-first, collapsed Paid history) since
+// that's the closest existing pattern to "a shared due-dated list".
+//
+// The one real design decision this needed: what does "Paid" mean for
+// something like rent, which is due again next month? Answer lives in
+// useBills.setPaid — a recurring bill never sits in the Paid list at
+// all, it just rolls its due date forward and goes straight back to
+// the active list. Paid only collects one-off bills, same as
+// Homework's Completed.
+function formatAmount(amount) {
+  if (amount === null || amount === undefined) return null;
+  return `£${Number(amount).toFixed(2)}`;
+}
+
+function dueStatus(bill, today) {
+  if (bill.due_date < today) return 'overdue';
+  const tomorrow = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  if (bill.due_date === today || bill.due_date === tomorrow) return 'due-soon';
+  return 'normal';
+}
+
+function dueLabel(bill, today) {
+  return bill.due_date === today ? 'Today' : formatDateChip(bill.due_date);
+}
+
+export default function Bills() {
+  const { bills, loading, addBill, setPaid, deleteBill } = useBills();
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [recurring, setRecurring] = useState(true);
+  const [showPaid, setShowPaid] = useState(false);
+  const today = todayKey();
+
+  const active = useMemo(() => bills.filter((b) => !b.paid).sort((a, b) => a.due_date.localeCompare(b.due_date)), [bills]);
+  const paid = useMemo(() => bills.filter((b) => b.paid).sort((a, b) => b.due_date.localeCompare(a.due_date)), [bills]);
+
+  const totalDue = active.reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
+
+  async function handleAdd(e) {
+    e.preventDefault();
+    await addBill({ name, amount, dueDate, recurring });
+    setName('');
+    setAmount('');
+    setDueDate('');
+    setRecurring(true);
+  }
+
+  const badgeColors = {
+    overdue: { bg: theme.dangerBg, fg: theme.danger },
+    'due-soon': { bg: '#FFF6E0', fg: '#8A6A1E' },
+    normal: { bg: theme.surfaceMuted, fg: theme.inkSoft },
+  };
+
+  return (
+    <section>
+      <style>{`
+        .lh-bill-input:focus { outline: none; border-color: ${theme.pine} !important; box-shadow: 0 0 0 3px rgba(62, 98, 89, 0.15); }
+        .lh-bill-add:hover { background: ${theme.pineDark} !important; }
+        .lh-bill-remove:hover { color: ${theme.danger} !important; }
+        .lh-bill-toggle:hover { border-color: ${theme.pine} !important; color: ${theme.pineDark} !important; }
+      `}</style>
+
+      <h2 style={{ fontFamily: headingFont, fontWeight: 600, fontSize: 22, color: theme.pineDark, margin: '0 0 4px' }}>
+        💸 Bills &amp; Rent Due
+      </h2>
+      <p style={{ color: theme.inkSoft, marginTop: 0, fontSize: 14 }}>
+        Shared with the family. Recurring bills (rent, subscriptions…) quietly roll forward to next month once you mark them
+        paid — one-off bills move into Paid instead.
+      </p>
+
+      <form onSubmit={handleAdd} style={{ display: 'flex', gap: 8, margin: '18px 0', flexWrap: 'wrap', alignItems: 'center' }}>
+        <input
+          className="lh-bill-input"
+          type="text"
+          placeholder="Bill name… (e.g. Rent)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          style={{ ...inputStyle, flex: '1 1 160px' }}
+        />
+        <input
+          className="lh-bill-input"
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min="0"
+          placeholder="£ Amount"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          style={{ ...inputStyle, flex: '1 1 110px' }}
+        />
+        <DatePicker value={dueDate} onChange={setDueDate} placeholder="Due date" style={{ flex: '1 1 150px' }} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: theme.inkSoft, flex: '1 1 140px', whiteSpace: 'nowrap' }}>
+          <input
+            type="checkbox"
+            checked={recurring}
+            onChange={(e) => setRecurring(e.target.checked)}
+            style={{ width: 16, height: 16, accentColor: theme.pine }}
+          />
+          Repeats monthly
+        </label>
+        <button className="lh-bill-add" type="submit" style={primaryButtonStyle}>
+          Add
+        </button>
+      </form>
+
+      {loading ? (
+        <p style={{ color: theme.inkSoft }}>Loading…</p>
+      ) : active.length === 0 ? (
+        <p style={{ color: theme.inkSoft, fontSize: 13 }}>Nothing due — add a bill above.</p>
+      ) : (
+        <>
+          <p style={{ color: theme.inkFaint, fontSize: 11.5, margin: '0 0 6px' }}>
+            💡 Swipe a bill left to mark it paid. {formatAmount(totalDue)} due across {active.length} bill{active.length === 1 ? '' : 's'}.
+          </p>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {active.map((b) => {
+              const status = dueStatus(b, today);
+              const colors = badgeColors[status];
+              const amountLabel = formatAmount(b.amount);
+              return (
+                <SwipeToComplete
+                  key={b.id}
+                  onComplete={() => setPaid(b.id, true)}
+                  rowStyle={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 4px', borderBottom: `1px solid ${theme.line}` }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={false}
+                    onChange={() => setPaid(b.id, true)}
+                    style={{ marginTop: 3, width: 18, height: 18, accentColor: theme.pine, flexShrink: 0 }}
+                  />
+                  <span style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 600, color: theme.ink, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {b.name}
+                      {b.recurring && (
+                        <span title="Repeats monthly" style={{ fontSize: 12, opacity: 0.7 }}>
+                          🔁
+                        </span>
+                      )}
+                    </div>
+                    {amountLabel && <div style={{ fontSize: 13, color: theme.inkSoft }}>{amountLabel}</div>}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: colors.fg,
+                      background: colors.bg,
+                      borderRadius: 6,
+                      padding: '3px 9px',
+                      whiteSpace: 'nowrap',
+                      marginTop: 1,
+                    }}
+                  >
+                    {status === 'overdue' ? '! ' : ''}
+                    {dueLabel(b, today)}
+                  </span>
+                  <button
+                    className="lh-bill-remove"
+                    onClick={() => deleteBill(b.id)}
+                    title="Remove"
+                    style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 15, padding: 4 }}
+                  >
+                    🗑️
+                  </button>
+                </SwipeToComplete>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      <button
+        className="lh-bill-toggle"
+        type="button"
+        onClick={() => setShowPaid((v) => !v)}
+        style={{ ...secondaryButtonStyle, marginTop: 16, padding: '8px 14px', fontSize: 12 }}
+      >
+        {showPaid ? '▾' : '▸'} Paid ({paid.length})
+      </button>
+
+      {showPaid && (
+        <ul style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
+          {paid.length === 0 ? (
+            <li style={{ color: theme.inkSoft, fontSize: 13, padding: '6px 4px' }}>No paid bills yet.</li>
+          ) : (
+            paid.map((b) => (
+              <li key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 4px', borderBottom: `1px solid ${theme.line}` }}>
+                <span style={{ flex: 1, textDecoration: 'line-through', color: theme.inkFaint }}>
+                  {b.name}
+                  {formatAmount(b.amount) ? ` — ${formatAmount(b.amount)}` : ''}
+                </span>
+                <button onClick={() => setPaid(b.id, false)} style={{ ...secondaryButtonStyle, padding: '5px 10px', fontSize: 11 }}>
+                  Un-pay
+                </button>
+                <button
+                  className="lh-bill-remove"
+                  onClick={() => deleteBill(b.id)}
+                  title="Remove"
+                  style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 15, padding: 4 }}
+                >
+                  🗑️
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
