@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import DatePicker from '../../components/DatePicker';
 import { useCalendarEvents } from './useCalendarEvents';
 import {
   EVENT_COLORS,
@@ -137,7 +138,7 @@ export default function CalendarView({ scope, heading, blurb }) {
            cells needing its own conditional style. A 7-column month
            grid can't become a stacked list the way Meal Plan can — a
            calendar is still recognisably a calendar with tighter cells
-          — so this just claws back padding/font-size/row-height as
+           — so this just claws back padding/font-size/row-height as
            the viewport narrows, instead of letting 7 columns squeeze
            each cell down to illegible slivers. */
         .lh-cal-weekdays, .lh-cal-days { gap: 4px; }
@@ -309,27 +310,14 @@ export default function CalendarView({ scope, heading, blurb }) {
           />
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', fontSize: 12, gap: 4, color: theme.inkSoft, flex: '1 1 140px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', fontSize: 12, gap: 4, color: theme.inkSoft, flex: '1 1 140px' }}>
               Start date
-              <input
-                className="lh-cal-input"
-                type="date"
-                value={form.start_date}
-                onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-                required
-                style={inputStyle}
-              />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', fontSize: 12, gap: 4, color: theme.inkSoft, flex: '1 1 140px' }}>
+              <DatePicker value={form.start_date} onChange={(date) => setForm({ ...form, start_date: date })} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', fontSize: 12, gap: 4, color: theme.inkSoft, flex: '1 1 140px' }}>
               End date
-              <input
-                className="lh-cal-input"
-                type="date"
-                value={form.end_date}
-                onChange={(e) => setForm({ ...form, end_date: e.target.value })}
-                style={inputStyle}
-              />
-            </label>
+              <DatePicker value={form.end_date} onChange={(date) => setForm({ ...form, end_date: date })} />
+            </div>
           </div>
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: theme.inkSoft }}>
