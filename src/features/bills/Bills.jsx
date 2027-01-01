@@ -12,10 +12,15 @@ import { theme, headingFont, inputStyle, primaryButtonStyle, secondaryButtonStyl
 //
 // The one real design decision this needed: what does "Paid" mean for
 // something like rent, which is due again next month? Answer lives in
-// useBills.setPaid — a recurring bill never sits in the Paid list at
-// all, it just rolls its due date forward and goes straight back to
-// the active list. Paid only collects one-off bills, same as
-// Homework's Completed.
+// useBills.setPaid — a recurring bill (monthly or annual) never sits
+// in the Paid list at all, it just rolls its due date forward and
+// goes straight back to the active list. Paid only collects
+// non-recurring bills, same as Homework's Completed.
+const RECURRENCE_META = {
+  monthly: { icon: '🔁', label: 'Repeats monthly' },
+  annual: { icon: '📅', label: 'Repeats annually' },
+};
+
 function formatAmount(amount) {
   if (amount === null || amount === undefined) return null;
   return `£${Number(amount).toFixed(2)}`;
@@ -41,7 +46,7 @@ export default function Bills() {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [recurring, setRecurring] = useState(true);
+  const [recurrence, setRecurrence] = useState('monthly');
   const [showPaid, setShowPaid] = useState(false);
   const today = todayKey();
 
@@ -52,11 +57,11 @@ export default function Bills() {
 
   async function handleAdd(e) {
     e.preventDefault();
-    await addBill({ name, amount, dueDate, recurring });
+    await addBill({ name, amount, dueDate, recurrence });
     setName('');
     setAmount('');
     setDueDate('');
-    setRecurring(true);
+    setRecurrence('monthly');
   }
 
   const badgeColors = {
@@ -78,8 +83,8 @@ export default function Bills() {
         💸 Bills &amp; Rent Due
       </h2>
       <p style={{ color: theme.inkSoft, marginTop: 0, fontSize: 14 }}>
-        Shared with the family. Recurring bills (rent, subscriptions…) quietly roll forward to next month once you mark them
-        paid — one-off bills move into Paid instead.
+        Shared with the family. Monthly and annual bills quietly roll forward to their next due date once you mark them paid
+        — bills that don't repeat move into Paid instead.
       </p>
 
       <form onSubmit={handleAdd} style={{ display: 'flex', gap: 8, margin: '18px 0', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -103,15 +108,16 @@ export default function Bills() {
           style={{ ...inputStyle, flex: '1 1 110px' }}
         />
         <DatePicker value={dueDate} onChange={setDueDate} placeholder="Due date" style={{ flex: '1 1 150px' }} />
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: theme.inkSoft, flex: '1 1 140px', whiteSpace: 'nowrap' }}>
-          <input
-            type="checkbox"
-            checked={recurring}
-            onChange={(e) => setRecurring(e.target.checked)}
-            style={{ width: 16, height: 16, accentColor: theme.pine }}
-          />
-          Repeats monthly
-        </label>
+        <select
+          className="lh-bill-input"
+          value={recurrence}
+          onChange={(e) => setRecurrence(e.target.value)}
+          style={{ ...inputStyle, flex: '1 1 150px', cursor: 'pointer' }}
+        >
+          <option value="none">Doesn't repeat</option>
+          <option value="monthly">Repeats monthly</option>
+          <option value="annual">Repeats annually</option>
+        </select>
         <button className="lh-bill-add" type="submit" style={primaryButtonStyle}>
           Add
         </button>
@@ -146,9 +152,9 @@ export default function Bills() {
                   <span style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, color: theme.ink, display: 'flex', alignItems: 'center', gap: 6 }}>
                       {b.name}
-                      {b.recurring && (
-                        <span title="Repeats monthly" style={{ fontSize: 12, opacity: 0.7 }}>
-                          🔁
+                      {RECURRENCE_META[b.recurrence] && (
+                        <span title={RECURRENCE_META[b.recurrence].label} style={{ fontSize: 12, opacity: 0.7 }}>
+                          {RECURRENCE_META[b.recurrence].icon}
                         </span>
                       )}
                     </div>
