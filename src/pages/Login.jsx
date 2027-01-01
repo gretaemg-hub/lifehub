@@ -11,7 +11,7 @@ function secondsFromRateLimitMessage(message) {
 }
 
 export default function Login() {
-  const { signIn, signUp, resendConfirmation, configured, enterDemoMode, pendingInviteCode } = useAuth();
+  const { signIn, signUp, resendConfirmation, requestPasswordReset, configured, enterDemoMode, pendingInviteCode } = useAuth();
   // A family link (see HouseholdSettings.jsx) lands a brand-new person
   // here with `?invite=CODE` in the URL — they don't have an account
   // yet, so default straight to the sign-up form instead of sign-in.
@@ -33,6 +33,41 @@ export default function Login() {
   const [resendBusy, setResendBusy] = useState(false);
   const [resendMessage, setResendMessage] = useState(null); // { type: 'success' | 'error', text }
   const [cooldown, setCooldown] = useState(0);
+
+  // "Forgot password" is its own little flow, separate from the
+  // sign-in/sign-up form: an email-only form, then (once sent) a
+  // "check your email" screen of its own — same two-step shape as the
+  // sign-up confirmation flow above, just for a reset link instead of
+  // a confirmation one.
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotError, setForgotError] = useState(null);
+  const [resetSentTo, setResetSentTo] = useState(null);
+
+  function backToSignIn() {
+    setForgotMode(false);
+    setForgotEmail('');
+    setForgotError(null);
+    setResetSentTo(null);
+  }
+
+  async function handleForgotSubmit(e) {
+    e.preventDefault();
+    setForgotError(null);
+    if (!configured) {
+      setForgotError("This is a preview build — password reset isn't connected to a real backend yet.");
+      return;
+    }
+    setForgotBusy(true);
+    const { error: resetRequestError } = await requestPasswordReset(forgotEmail);
+    setForgotBusy(false);
+    if (resetRequestError) {
+      setForgotError(resetRequestError.message);
+      return;
+    }
+    setResetSentTo(forgotEmail);
+  }
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -244,6 +279,141 @@ export default function Login() {
                 ← Back to sign in
               </button>
             </>
+          ) : forgotMode ? (
+            resetSentTo ? (
+              <>
+                <div style={{ textAlign: 'center', marginBottom: 8 }}>
+                  <div style={{ fontSize: 34, marginBottom: 8 }}>📬</div>
+                  <h1
+                    style={{
+                      fontFamily: "'Fraunces', serif",
+                      fontWeight: 600,
+                      fontSize: 26,
+                      color: theme.pineDark,
+                      marginBottom: 6,
+                    }}
+                  >
+                    Check your email
+                  </h1>
+                  <p style={{ color: theme.inkSoft, fontSize: 15, lineHeight: 1.5 }}>
+                    We sent a password reset link to<br />
+                    <strong style={{ color: theme.ink }}>{resetSentTo}</strong>.<br />
+                    Click it to choose a new password.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="lh-login-back"
+                  onClick={backToSignIn}
+                  style={{
+                    display: 'block',
+                    margin: '18px auto 0',
+                    fontFamily: 'inherit',
+                    fontSize: 13,
+                    background: 'none',
+                    border: 'none',
+                    color: theme.inkSoft,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ← Back to sign in
+                </button>
+              </>
+            ) : (
+              <>
+                <div style={{ textAlign: 'center', marginBottom: 28 }}>
+                  <div style={{ fontSize: 34, marginBottom: 8 }}>🔑</div>
+                  <h1
+                    style={{
+                      fontFamily: "'Fraunces', serif",
+                      fontWeight: 600,
+                      fontSize: 26,
+                      color: theme.pineDark,
+                      marginBottom: 6,
+                    }}
+                  >
+                    Reset your password
+                  </h1>
+                  <p style={{ color: theme.inkSoft, fontSize: 15 }}>
+                    Enter your email and we'll send you a link to set a new password.
+                  </p>
+                </div>
+
+                <form onSubmit={handleForgotSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: theme.inkSoft, letterSpacing: 0.4, textTransform: 'uppercase' }}>
+                      Email
+                    </span>
+                    <input
+                      className="lh-login-input"
+                      type="email"
+                      placeholder="you@example.com"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      autoFocus
+                      required
+                      style={{
+                        fontFamily: 'inherit',
+                        fontSize: 16,
+                        padding: '14px 16px',
+                        borderRadius: 12,
+                        border: `1.5px solid ${theme.line}`,
+                        background: theme.bg,
+                        color: theme.ink,
+                        transition: 'border-color 0.15s, box-shadow 0.15s',
+                      }}
+                    />
+                  </label>
+
+                  {forgotError && (
+                    <p style={{ color: '#C0392B', fontSize: 13, background: '#FBEAEA', borderRadius: 8, padding: '8px 12px' }}>
+                      {forgotError}
+                    </p>
+                  )}
+
+                  <button
+                    className="lh-login-submit"
+                    type="submit"
+                    disabled={forgotBusy}
+                    style={{
+                      fontFamily: 'inherit',
+                      marginTop: 6,
+                      padding: '15px 0',
+                      background: theme.pine,
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: 12,
+                      cursor: forgotBusy ? 'default' : 'pointer',
+                      fontSize: 16,
+                      fontWeight: 600,
+                      opacity: forgotBusy ? 0.7 : 1,
+                      transition: 'background 0.15s',
+                    }}
+                  >
+                    {forgotBusy ? 'Sending…' : 'Send reset link'}
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  className="lh-login-back"
+                  onClick={backToSignIn}
+                  style={{
+                    display: 'block',
+                    margin: '18px auto 0',
+                    fontFamily: 'inherit',
+                    fontSize: 13,
+                    background: 'none',
+                    border: 'none',
+                    color: theme.inkSoft,
+                    cursor: 'pointer',
+                  }}
+                >
+                  ← Back to sign in
+                </button>
+              </>
+            )
           ) : (
             <>
               <div style={{ textAlign: 'center', marginBottom: 28 }}>
@@ -348,6 +518,31 @@ export default function Login() {
                     }}
                   />
                 </label>
+
+                {mode === 'sign-in' && (
+                  <button
+                    type="button"
+                    className="lh-login-toggle"
+                    onClick={() => {
+                      setForgotEmail(email);
+                      setForgotMode(true);
+                      setError(null);
+                    }}
+                    style={{
+                      alignSelf: 'flex-end',
+                      marginTop: -10,
+                      fontFamily: 'inherit',
+                      fontSize: 12.5,
+                      background: 'none',
+                      border: 'none',
+                      color: theme.pine,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                )}
 
                 {mode === 'sign-up' && (
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
