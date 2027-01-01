@@ -43,6 +43,7 @@ function dueLabel(bill, today) {
 
 export default function Bills() {
   const { bills, loading, addBill, setPaid, deleteBill } = useBills();
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -55,13 +56,18 @@ export default function Bills() {
 
   const totalDue = active.reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
 
-  async function handleAdd(e) {
-    e.preventDefault();
-    await addBill({ name, amount, dueDate, recurrence });
+  function closeAddModal() {
+    setAdding(false);
     setName('');
     setAmount('');
     setDueDate('');
     setRecurrence('monthly');
+  }
+
+  async function handleAdd(e) {
+    e.preventDefault();
+    await addBill({ name, amount, dueDate, recurrence });
+    closeAddModal();
   }
 
   const badgeColors = {
@@ -87,41 +93,14 @@ export default function Bills() {
         — bills that don't repeat move into Paid instead.
       </p>
 
-      <form onSubmit={handleAdd} style={{ display: 'flex', gap: 8, margin: '18px 0', flexWrap: 'wrap', alignItems: 'center' }}>
-        <input
-          className="lh-bill-input"
-          type="text"
-          placeholder="Bill name… (e.g. Rent)"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          style={{ ...inputStyle, flex: '1 1 160px' }}
-        />
-        <input
-          className="lh-bill-input"
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0"
-          placeholder="£ Amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          style={{ ...inputStyle, flex: '1 1 110px' }}
-        />
-        <DatePicker value={dueDate} onChange={setDueDate} placeholder="Due date" style={{ flex: '1 1 150px' }} />
-        <select
-          className="lh-bill-input"
-          value={recurrence}
-          onChange={(e) => setRecurrence(e.target.value)}
-          style={{ ...inputStyle, flex: '1 1 150px', cursor: 'pointer' }}
-        >
-          <option value="none">Doesn't repeat</option>
-          <option value="monthly">Repeats monthly</option>
-          <option value="annual">Repeats annually</option>
-        </select>
-        <button className="lh-bill-add" type="submit" style={primaryButtonStyle}>
-          Add
-        </button>
-      </form>
+      <button
+        className="lh-bill-add"
+        type="button"
+        onClick={() => setAdding(true)}
+        style={{ ...primaryButtonStyle, margin: '18px 0' }}
+      >
+        + Add payment
+      </button>
 
       {loading ? (
         <p style={{ color: theme.inkSoft }}>Loading…</p>
@@ -225,6 +204,68 @@ export default function Bills() {
             ))
           )}
         </ul>
+      )}
+
+      {adding && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && closeAddModal()}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(38, 49, 43, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}
+        >
+          <div
+            style={{
+              background: theme.surface,
+              borderRadius: 16,
+              padding: 22,
+              width: '100%',
+              maxWidth: 420,
+              maxHeight: '85vh',
+              overflowY: 'auto',
+            }}
+          >
+            <h3 style={{ fontFamily: headingFont, margin: '0 0 16px', fontSize: 17, color: theme.ink }}>Add a payment</h3>
+            <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <input
+                className="lh-bill-input"
+                type="text"
+                autoFocus
+                placeholder="Bill name… (e.g. Rent)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                style={inputStyle}
+              />
+              <input
+                className="lh-bill-input"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="£ Amount"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                style={inputStyle}
+              />
+              <DatePicker value={dueDate} onChange={setDueDate} placeholder="Due date" />
+              <select
+                className="lh-bill-input"
+                value={recurrence}
+                onChange={(e) => setRecurrence(e.target.value)}
+                style={{ ...inputStyle, cursor: 'pointer' }}
+              >
+                <option value="none">Doesn't repeat</option>
+                <option value="monthly">Repeats monthly</option>
+                <option value="annual">Repeats annually</option>
+              </select>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                <button type="button" onClick={closeAddModal} style={{ ...secondaryButtonStyle, padding: '9px 16px', fontSize: 13 }}>
+                  Cancel
+                </button>
+                <button className="lh-bill-add" type="submit" style={{ ...primaryButtonStyle, padding: '9px 16px', fontSize: 13 }}>
+                  Add
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </section>
   );
