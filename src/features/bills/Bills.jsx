@@ -80,7 +80,7 @@ export default function Bills() {
       `}</style>
 
       <h2 style={{ fontFamily: headingFont, fontWeight: 600, fontSize: 22, color: theme.pineDark, margin: '0 0 4px' }}>
-        💸 Bills &amp; Rent Due
+        💸 Upcoming Payments
       </h2>
       <p style={{ color: theme.inkSoft, marginTop: 0, fontSize: 14 }}>
         Shared with the family. Monthly and annual bills quietly roll forward to their next due date once you mark them paid
@@ -229,3 +229,4 @@ export default function Bills() {
     </section>
   );
 }
+
