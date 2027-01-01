@@ -48,6 +48,7 @@ export default function Bills() {
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [recurrence, setRecurrence] = useState('monthly');
+  const [formError, setFormError] = useState('');
   const [showPaid, setShowPaid] = useState(false);
   const today = todayKey();
 
@@ -62,10 +63,25 @@ export default function Bills() {
     setAmount('');
     setDueDate('');
     setRecurrence('monthly');
+    setFormError('');
   }
 
+  // useBills.addBill silently no-ops without a name or due date (same
+  // rule every other add*() in this app follows), which is fine for an
+  // inline form the page shape already gates — but inside a modal that
+  // silently closing on an incomplete submit looks exactly like the
+  // button did nothing. The due date in particular is easy to forget:
+  // DatePicker is a custom button/panel, not a native field, so there's
+  // no browser-native "please fill this in" nudge for it. Validate here
+  // instead, so an incomplete submit keeps the modal open with a
+  // visible reason rather than quietly vanishing.
   async function handleAdd(e) {
     e.preventDefault();
+    if (!name.trim() || !dueDate) {
+      setFormError('Please enter a bill name and pick a due date.');
+      return;
+    }
+    setFormError('');
     await addBill({ name, amount, dueDate, recurrence });
     closeAddModal();
   }
@@ -245,6 +261,7 @@ export default function Bills() {
                 style={inputStyle}
               />
               <DatePicker value={dueDate} onChange={setDueDate} placeholder="Due date" />
+              {formError && <p style={{ color: theme.danger, fontSize: 12.5, margin: 0 }}>{formError}</p>}
               <select
                 className="lh-bill-input"
                 value={recurrence}
