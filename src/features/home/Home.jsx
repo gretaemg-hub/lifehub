@@ -6,6 +6,7 @@ import { useMealPlan } from '../mealplan/useMealPlan';
 import { useNotes } from '../notes/useNotes';
 import { useFitnessLog } from '../fitness/useFitnessLog';
 import { useTasks } from '../tasks/useTasks';
+import { useBills } from '../bills/useBills';
 import { useCalendarEvents } from '../calendar/useCalendarEvents';
 import { todayKey, formatDateChip, toDateKey, nextBirthdayOccurrence } from '../calendar/calendarUtils';
 
@@ -89,6 +90,30 @@ function tasksPreview(tasks, currentUserId) {
   return `${active.length} open task${active.length === 1 ? '' : 's'}${mine ? ` · ${mine} assigned to you` : ''}`;
 }
 
+function billsPreview(bills, today) {
+  const active = bills.filter((b) => !b.paid);
+  if (active.length === 0) return null;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = toDateKey(tomorrow);
+
+  let overdue = 0;
+  let dueSoon = 0;
+  active.forEach((b) => {
+    if (b.due_date < today) {
+      overdue += 1;
+      return;
+    }
+    if (b.due_date === today || b.due_date === tomorrowKey) dueSoon += 1;
+  });
+
+  const totalDue = active.reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
+  const parts = [`£${totalDue.toFixed(2)} due`];
+  if (overdue > 0) parts.push(`${overdue} overdue`);
+  if (dueSoon > 0) parts.push(`${dueSoon} due soon`);
+  return parts.join(' · ');
+}
+
 function mealPlanPreview(plan) {
   const dayKey = DAY_KEY_BY_JS_DAY[new Date().getDay()];
   const todayMeals = plan?.[dayKey] || {};
@@ -134,6 +159,7 @@ export default function Home({ onNavigate }) {
   const myCalendar = useCalendarEvents('personal');
   const familyCalendar = useCalendarEvents('family');
   const tasks = useTasks();
+  const bills = useBills();
 
   return (
     <div>
@@ -221,7 +247,14 @@ export default function Home({ onNavigate }) {
           text={homeworkPreview(homework.items, today)}
           placeholder="Nothing due"
         />
-        <DashCard icon="💸" title="Bills Due Soon" tapeColor="#8C4A63" text={null} placeholder="Not built yet — coming soon." />
+        <DashCard
+          icon="💸"
+          title="Bills Due Soon"
+          tapeColor="#8C4A63"
+          onClick={() => onNavigate('bills')}
+          text={billsPreview(bills.bills, today)}
+          placeholder="Nothing due"
+        />
         <DashCard
           icon="🧹"
           title="Household Tasks"
@@ -242,3 +275,4 @@ export default function Home({ onNavigate }) {
     </div>
   );
 }
+
