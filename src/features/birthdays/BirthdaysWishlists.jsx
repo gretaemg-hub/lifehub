@@ -10,17 +10,16 @@ import { theme, headingFont, inputStyle, primaryButtonStyle } from '../../theme'
 // Birthdays + Family Wishlists, as one tab with a subtab row —
 // exactly the friends-demo's pairing (Birthdays' own subtab strip:
 // "Birthdays" / "🎁 Family Wishlists", demo/index.html ~line 2200).
-// Birthdays here is read-only: the only way to add or remove one is
-// ticking/unticking "This is a birthday" on a Family Calendar event
-// (see CalendarView.jsx + useBirthdays.js) — this panel just lists
-// whatever that syncing has produced, soonest-first.
+// Birthdays are added and removed right here (see useBirthdays.js) —
+// there's no longer any link to the Family Calendar.
 export default function BirthdaysWishlists() {
   const [subtab, setSubtab] = useState('birthdays'); // 'birthdays' | 'wishlists'
-  const { birthdays, loading: birthdaysLoading } = useBirthdays();
+  const { birthdays, loading: birthdaysLoading, addBirthday, removeBirthday } = useBirthdays();
   const { members } = useHouseholdMembers();
   const { items, loading: wishlistLoading, error, currentUserId, addItem, deleteItem, reserveItem, unreserveItem } = useWishlist();
   const { demoMode } = useAuth();
   const [drafts, setDrafts] = useState({}); // memberId -> in-progress add-item text
+  const [newBirthday, setNewBirthday] = useState({ name: '', date: '' });
 
   const sortedBirthdays = useMemo(
     () => [...birthdays].sort((a, b) => nextBirthdayOccurrence(a.date).occurrence - nextBirthdayOccurrence(b.date).occurrence),
@@ -39,6 +38,13 @@ export default function BirthdaysWishlists() {
     setDrafts((d) => ({ ...d, [memberId]: '' }));
   }
 
+  async function handleAddBirthday(e) {
+    e.preventDefault();
+    if (!newBirthday.name.trim() || !newBirthday.date) return;
+    await addBirthday(newBirthday.name, newBirthday.date);
+    setNewBirthday({ name: '', date: '' });
+  }
+
   return (
     <section>
       <style>{`
@@ -52,7 +58,7 @@ export default function BirthdaysWishlists() {
         🎂 Birthdays &amp; Wishlists
       </h2>
       <p style={{ color: theme.inkSoft, marginTop: 0, marginBottom: 18, fontSize: 14 }}>
-        Birthdays linked from the Family Calendar, and what everyone's hoping for.
+        Everyone's birthdays, and what everyone's hoping for.
       </p>
 
       <div style={{ display: 'flex', gap: 18, borderBottom: `1.5px solid ${theme.line}`, marginBottom: 18 }}>
@@ -83,46 +89,72 @@ export default function BirthdaysWishlists() {
       </div>
 
       {subtab === 'birthdays' ? (
-        birthdaysLoading ? (
-          <p style={{ color: theme.inkSoft }}>Loading…</p>
-        ) : sortedBirthdays.length === 0 ? (
-          <p style={{ color: theme.inkSoft, fontSize: 13 }}>
-            No birthdays yet. Add one from the Family Calendar by ticking "This is a birthday" on an event.
-          </p>
-        ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {sortedBirthdays.map((b) => {
-              const { occurrence, turningAge } = nextBirthdayOccurrence(b.date);
-              const dateLabel = formatDateChip(
-                `${occurrence.getFullYear()}-${String(occurrence.getMonth() + 1).padStart(2, '0')}-${String(occurrence.getDate()).padStart(2, '0')}`
-              );
-              return (
-                <li
-                  key={b.id}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: `1px solid ${theme.line}` }}
-                >
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: theme.pineDark,
-                      background: theme.surfaceMuted,
-                      borderRadius: 8,
-                      padding: '4px 10px',
-                      flexShrink: 0,
-                    }}
+        <>
+          <form onSubmit={handleAddBirthday} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+            <input
+              className="lh-wish-input"
+              type="text"
+              placeholder="Name"
+              value={newBirthday.name}
+              onChange={(e) => setNewBirthday((d) => ({ ...d, name: e.target.value }))}
+              style={{ ...inputStyle, flex: '1 1 140px', padding: '9px 12px', fontSize: 13 }}
+            />
+            <input
+              className="lh-wish-input"
+              type="date"
+              value={newBirthday.date}
+              onChange={(e) => setNewBirthday((d) => ({ ...d, date: e.target.value }))}
+              style={{ ...inputStyle, flex: '1 1 140px', padding: '9px 12px', fontSize: 13 }}
+            />
+            <button type="submit" style={{ ...primaryButtonStyle, padding: '9px 16px', fontSize: 13 }}>
+              🎂 Add birthday
+            </button>
+          </form>
+
+          {birthdaysLoading ? (
+            <p style={{ color: theme.inkSoft }}>Loading…</p>
+          ) : sortedBirthdays.length === 0 ? (
+            <p style={{ color: theme.inkSoft, fontSize: 13 }}>No birthdays yet. Add one above.</p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {sortedBirthdays.map((b) => {
+                const { occurrence } = nextBirthdayOccurrence(b.date);
+                const dateLabel = formatDateChip(
+                  `${occurrence.getFullYear()}-${String(occurrence.getMonth() + 1).padStart(2, '0')}-${String(occurrence.getDate()).padStart(2, '0')}`
+                );
+                return (
+                  <li
+                    key={b.id}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: `1px solid ${theme.line}` }}
                   >
-                    {dateLabel}
-                  </span>
-                  <span style={{ flex: 1 }}>
-                    🎂 {b.name}
-                    {turningAge > 0 && <span style={{ color: theme.inkSoft, fontSize: 12 }}> · turning {turningAge}</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: theme.pineDark,
+                        background: theme.surfaceMuted,
+                        borderRadius: 8,
+                        padding: '4px 10px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {dateLabel}
+                    </span>
+                    <span style={{ flex: 1 }}>🎂 {b.name}</span>
+                    <button
+                      className="lh-wish-delete"
+                      onClick={() => removeBirthday(b.id)}
+                      title="Remove"
+                      style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 14 }}
+                    >
+                      ✕
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       ) : (
         <>
           {error && (
