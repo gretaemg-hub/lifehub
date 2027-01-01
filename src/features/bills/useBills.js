@@ -5,21 +5,26 @@ import { useAuth } from '../../context/AuthContext';
 import { todayKey } from '../calendar/calendarUtils';
 
 // Bills & Rent Due — a shared household list backed by the `bills`
-// table (0009_bills.sql). Not in the friends-demo (its Home tile was
-// always a "Not built yet" placeholder), so there's no prototype to
-// port here — shaped instead to match Household Tasks/Homework as
-// closely as a money-and-due-dates list reasonably can.
+// table (0009_bills.sql, recurrence reshaped by 0010_bills_recurrence.sql).
+// Not in the friends-demo (its Home tile was always a "Not built yet"
+// placeholder), so there's no prototype to port here — shaped instead
+// to match Household Tasks/Homework as closely as a money-and-due-dates
+// list reasonably can.
 //
-// Demo mode seeds a recurring rent bill (due soon) and an overdue
-// one-off bill, so both due-status colors and both recurring/one-off
-// behaviors are visible without a real household.
+// `recurrence` is one of 'none' | 'monthly' | 'annual' — see setPaid
+// for what each one actually does when a bill is marked paid.
+//
+// Demo mode seeds a monthly rent bill (due soon), an overdue monthly
+// bill, and a one-off/non-recurring bill, so every due-status color
+// and every recurrence behavior is visible without a real household.
 let demoIdCounter = 0;
 function seedDemoBills() {
   const today = todayKey();
   return [
-    { id: `demo-bill-${demoIdCounter++}`, name: 'Rent', amount: 950, due_date: today, recurring: true, paid: false },
-    { id: `demo-bill-${demoIdCounter++}`, name: 'Internet', amount: 35, due_date: addDaysToKey(today, -4), recurring: true, paid: false },
-    { id: `demo-bill-${demoIdCounter++}`, name: 'Car insurance renewal', amount: 412.5, due_date: addDaysToKey(today, 18), recurring: false, paid: false },
+    { id: `demo-bill-${demoIdCounter++}`, name: 'Rent', amount: 950, due_date: today, recurrence: 'monthly', paid: false },
+    { id: `demo-bill-${demoIdCounter++}`, name: 'Internet', amount: 35, due_date: addDaysToKey(today, -4), recurrence: 'monthly', paid: false },
+    { id: `demo-bill-${demoIdCounter++}`, name: 'Car insurance renewal', amount: 412.5, due_date: addDaysToKey(today, 18), recurrence: 'annual', paid: false },
+    { id: `demo-bill-${demoIdCounter++}`, name: 'New washing machine', amount: 389, due_date: addDaysToKey(today, 9), recurrence: 'none', paid: false },
   ];
 }
 
@@ -43,6 +48,22 @@ function addOneMonthToKey(dateKey) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// Same idea, a year at a time — the one edge case is 29 Feb rolling
+// into a non-leap year, clamped down to 28 Feb instead of overflowing
+// into March.
+function addOneYearToKey(dateKey) {
+  const d = new Date(`${dateKey}T00:00:00`);
+  const day = d.getDate();
+  const month = d.getMonth();
+  d.setDate(1); // park on a day that exists in every month first, so setFullYear below can't roll over
+  d.setFullYear(d.getFullYear() + 1);
+  const daysInTargetMonth = new Date(d.getFullYear(), month + 1, 0).getDate();
+  d.setDate(Math.min(day, daysInTargetMonth));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const RECURRENCE_VALUES = ['none', 'monthly', 'annual'];
+
 export function useBills() {
   const { activeHouseholdId } = useHousehold();
   const { demoMode } = useAuth();
@@ -63,7 +84,7 @@ export function useBills() {
     setLoading(true);
     const { data, error } = await supabase
       .from('bills')
-      .select('id, name, amount, due_date, recurring, paid, created_at')
+      .select('id, name, amount, due_date, recurrence, paid, created_at')
       .eq('household_id', activeHouseholdId)
       .order('due_date', { ascending: true });
     if (error) console.error('Could not load bills:', error);
@@ -84,15 +105,16 @@ export function useBills() {
   // Silently no-ops without a name or due date, same rule every other
   // add*() in this app follows (the form already prevents submitting
   // without them, so there's no inline-validation UI to add here).
-  async function addBill({ name, amount, dueDate, recurring }) {
+  async function addBill({ name, amount, dueDate, recurrence }) {
     const trimmed = (name || '').trim();
     if (!trimmed || !dueDate) return;
     const parsedAmount = amount === '' || amount === null || amount === undefined ? null : Number(amount);
     const normalizedAmount = Number.isFinite(parsedAmount) ? parsedAmount : null;
+    const normalizedRecurrence = RECURRENCE_VALUES.includes(recurrence) ? recurrence : 'none';
     if (isDemo) {
       demoBillsRef.current = [
         ...demoBillsRef.current,
-        { id: `demo-bill-${demoIdCounter++}`, name: trimmed, amount: normalizedAmount, due_date: dueDate, recurring: !!recurring, paid: false },
+        { id: `demo-bill-${demoIdCounter++}`, name: trimmed, amount: normalizedAmount, due_date: dueDate, recurrence: normalizedRecurrence, paid: false },
       ];
       load();
       return;
@@ -104,21 +126,23 @@ export function useBills() {
       name: trimmed,
       amount: normalizedAmount,
       due_date: dueDate,
-      recurring: !!recurring,
+      recurrence: normalizedRecurrence,
       created_by: userData.user?.id,
     });
     load();
   }
 
   // Marking a recurring bill paid never leaves it sitting in "Paid" —
-  // it immediately rolls its due_date forward a month and goes back
-  // to unpaid, so rent just quietly reappears next cycle instead of
-  // needing to be re-added. A one-off bill behaves like Homework: it
-  // moves into the collapsed Paid list until un-paid or deleted.
+  // it immediately rolls its due_date forward a month (or a year, for
+  // an annual bill) and goes back to unpaid, so rent or a yearly
+  // renewal just quietly reappears next cycle instead of needing to
+  // be re-added. A non-recurring bill behaves like Homework: it moves
+  // into the collapsed Paid list until un-paid or deleted.
   async function setPaid(id, paid) {
     const bill = (isDemo ? demoBillsRef.current : bills).find((b) => b.id === id);
-    if (paid && bill?.recurring) {
-      const patch = { due_date: addOneMonthToKey(bill.due_date), paid: false };
+    const rollForward = bill?.recurrence === 'monthly' ? addOneMonthToKey : bill?.recurrence === 'annual' ? addOneYearToKey : null;
+    if (paid && rollForward) {
+      const patch = { due_date: rollForward(bill.due_date), paid: false };
       if (isDemo) {
         demoBillsRef.current = demoBillsRef.current.map((b) => (b.id === id ? { ...b, ...patch } : b));
         load();
@@ -149,3 +173,4 @@ export function useBills() {
 
   return { bills, loading, addBill, setPaid, deleteBill };
 }
+
