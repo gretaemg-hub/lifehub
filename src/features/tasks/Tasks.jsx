@@ -55,9 +55,75 @@ function sortTasks(list) {
   });
 }
 
-function TaskRow({ task, assignerName, today, onComplete, onDelete }) {
+// Inline editor for the two fields that can change after a task
+// exists — priority and notes. Title, assignee and due date are set
+// once at creation and stay put; these two are the ones people tend
+// to want to revise as a task sits around (re-prioritising, jotting
+// down a detail they forgot).
+function EditTaskForm({ task, onSave, onCancel }) {
+  const [priority, setPriority] = useState(task.priority || 'normal');
+  const [description, setDescription] = useState(task.description || '');
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    onSave({ priority, description });
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 2px' }}
+    >
+      <select
+        className="lh-task-select"
+        value={priority}
+        onChange={(e) => setPriority(e.target.value)}
+        style={{ ...inputStyle, fontSize: 12, padding: '6px 9px', cursor: 'pointer' }}
+      >
+        <option value="low">🟢 Low priority</option>
+        <option value="normal">🟡 Normal priority</option>
+        <option value="high">🚩 High priority</option>
+      </select>
+      <textarea
+        className="lh-task-input"
+        placeholder="Notes…"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        rows={2}
+        style={{ ...inputStyle, fontSize: 12.5, padding: '6px 9px', resize: 'vertical', fontFamily: 'inherit' }}
+      />
+      <div style={{ display: 'flex', gap: 6 }}>
+        <button className="lh-task-add" type="submit" style={{ ...primaryButtonStyle, flex: 1, padding: '6px 10px', fontSize: 12.5 }}>
+          Save
+        </button>
+        <button type="button" onClick={onCancel} style={{ ...secondaryButtonStyle, padding: '6px 10px', fontSize: 12.5 }}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function TaskRow({ task, assignerName, today, onComplete, onDelete, onUpdate }) {
+  const [editing, setEditing] = useState(false);
   const config = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.normal;
   const isOverdue = !!task.due_date && task.due_date < today;
+
+  if (editing) {
+    return (
+      <li style={{ borderBottom: `1px solid ${theme.line}`, borderLeft: `4px solid ${config.color}`, padding: '2px 8px 2px 10px' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, color: theme.ink, marginTop: 6 }}>{task.title}</div>
+        <EditTaskForm
+          task={task}
+          onSave={(fields) => {
+            onUpdate(fields);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </li>
+    );
+  }
 
   return (
     <SwipeToComplete
@@ -88,7 +154,7 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete }) {
             {config.icon} {config.label}
           </span>
         </div>
-        {task.description && <div style={{ fontSize: 12.5, color: theme.inkSoft, marginTop: 2 }}>{task.description}</div>}
+        {task.description && <div style={{ fontSize: 12.5, color: theme.inkSoft, marginTop: 2, whiteSpace: 'pre-wrap' }}>{task.description}</div>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
           {task.due_date && (
             <span
@@ -109,6 +175,14 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete }) {
         </div>
       </div>
       <button
+        className="lh-task-edit"
+        onClick={() => setEditing(true)}
+        title="Edit priority or notes"
+        style={{ background: 'none', border: 'none', color: theme.inkFaint, cursor: 'pointer', fontSize: 13, padding: 4, flexShrink: 0 }}
+      >
+        ✎
+      </button>
+      <button
         className="lh-task-remove"
         onClick={onDelete}
         title="Remove"
@@ -127,20 +201,20 @@ function TaskRow({ task, assignerName, today, onComplete, onDelete }) {
 // same as before).
 function AddTaskRow({ assignedTo, onAdd }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: '', priority: 'normal', dueDate: '' });
+  const [form, setForm] = useState({ title: '', notes: '', priority: 'normal', dueDate: '' });
 
   function closeAndReset() {
     setOpen(false);
-    setForm({ title: '', priority: 'normal', dueDate: '' });
+    setForm({ title: '', notes: '', priority: 'normal', dueDate: '' });
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.title.trim()) return;
-    await onAdd({ title: form.title, description: '', assignedTo, priority: form.priority, dueDate: form.dueDate });
+    await onAdd({ title: form.title, description: form.notes, assignedTo, priority: form.priority, dueDate: form.dueDate });
     // Keep the form open with priority carried over — handy for
     // dropping several tasks into the same column in a row.
-    setForm({ title: '', priority: form.priority, dueDate: '' });
+    setForm({ title: '', notes: '', priority: form.priority, dueDate: '' });
   }
 
   if (!open) {
@@ -180,6 +254,14 @@ function AddTaskRow({ assignedTo, onAdd }) {
         <option value="normal">🟡 Normal priority</option>
         <option value="high">🚩 High priority</option>
       </select>
+      <textarea
+        className="lh-task-input"
+        placeholder="Notes (optional)"
+        value={form.notes}
+        onChange={(e) => setForm({ ...form, notes: e.target.value })}
+        rows={2}
+        style={{ ...inputStyle, fontSize: 12.5, padding: '6px 9px', resize: 'vertical', fontFamily: 'inherit' }}
+      />
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
         <DatePicker value={form.dueDate} onChange={(date) => setForm({ ...form, dueDate: date })} placeholder="Due date (optional)" style={{ flex: 1 }} />
         {form.dueDate && (
@@ -206,7 +288,7 @@ function AddTaskRow({ assignedTo, onAdd }) {
 }
 
 export default function Tasks() {
-  const { tasks, loading, addTask, setCompleted, deleteTask, currentUserId } = useTasks();
+  const { tasks, loading, addTask, setCompleted, updateTask, deleteTask, currentUserId } = useTasks();
   const { members } = useHouseholdMembers();
   const [showCompletedFor, setShowCompletedFor] = useState({});
   const today = todayKey();
@@ -232,6 +314,7 @@ export default function Tasks() {
           box-shadow: 0 0 0 3px rgba(62, 98, 89, 0.15);
         }
         .lh-task-add:hover { background: ${theme.pineDark} !important; }
+        .lh-task-edit:hover { color: ${theme.pineDark} !important; }
         .lh-task-remove:hover { color: ${theme.danger} !important; }
         .lh-task-toggle:hover { border-color: ${theme.pine} !important; color: ${theme.pineDark} !important; }
         .lh-task-clear:hover { text-decoration: underline; }
@@ -287,6 +370,7 @@ export default function Tasks() {
                         today={today}
                         onComplete={() => setCompleted(t.id, true)}
                         onDelete={() => deleteTask(t.id)}
+                        onUpdate={(fields) => updateTask(t.id, fields)}
                       />
                     ))}
                   </ul>
