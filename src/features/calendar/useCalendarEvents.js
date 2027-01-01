@@ -20,12 +20,12 @@ function seedDemoEvents(scope) {
   const today = todayKey();
   if (scope === 'family') {
     return [
-      { id: `demo-${demoIdCounter++}`, title: 'Parent-teacher evening', start_date: today, end_date: today, all_day: false, start_time: '18:00', end_time: '19:00', color: '#4C7A94', is_birthday: false },
-      { id: `demo-${demoIdCounter++}`, title: 'Weekend trip', start_date: today, end_date: today, all_day: true, start_time: null, end_time: null, color: '#D97B3D', is_birthday: false },
+      { id: `demo-${demoIdCounter++}`, title: 'Parent-teacher evening', start_date: today, end_date: today, all_day: false, start_time: '18:00', end_time: '19:00', color: '#4C7A94' },
+      { id: `demo-${demoIdCounter++}`, title: 'Weekend trip', start_date: today, end_date: today, all_day: true, start_time: null, end_time: null, color: '#D97B3D' },
     ];
   }
   return [
-    { id: `demo-${demoIdCounter++}`, title: 'Gym', start_date: today, end_date: today, all_day: false, start_time: '07:00', end_time: '08:00', color: '#3E6259', is_birthday: false },
+    { id: `demo-${demoIdCounter++}`, title: 'Gym', start_date: today, end_date: today, all_day: false, start_time: '07:00', end_time: '08:00', color: '#3E6259' },
   ];
 }
 
@@ -81,11 +81,6 @@ export function useCalendarEvents(scope) {
       start_time: fields.all_day ? null : fields.start_time || null,
       end_time: fields.all_day ? null : fields.end_time || null,
       color: fields.color || DEFAULT_EVENT_COLOR,
-      // is_birthday only ever comes from CalendarView on the family
-      // scope (the checkbox is hidden for personal events) — kept as
-      // a plain field here rather than scope-gated, since the DB
-      // column exists on both tables' shapes and defaults to false.
-      is_birthday: !!fields.is_birthday,
     };
     if (!record.title || !record.start_date) return null;
     if (record.end_date < record.start_date) record.end_date = record.start_date;
@@ -123,7 +118,6 @@ export function useCalendarEvents(scope) {
       start_time: fields.all_day ? null : fields.start_time || null,
       end_time: fields.all_day ? null : fields.end_time || null,
       color: fields.color || DEFAULT_EVENT_COLOR,
-      is_birthday: !!fields.is_birthday,
     };
     if (!record.title || !record.start_date) return null;
 
