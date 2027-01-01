@@ -326,7 +326,7 @@ export default function Homework() {
                     </button>
                   </li>
                 ))
-              }
+              )}
             </ul>
           )}
         </>
